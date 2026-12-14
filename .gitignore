@@ -8,6 +8,9 @@
 !**/.env.example
 /frontend/src/app/environments/environment.local.ts
 
+# Local project notes
+/docs/
+
 # Build outputs
 **/dist/
 **/.angular/
