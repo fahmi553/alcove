@@ -4,16 +4,30 @@
     <form class="login-form" [formGroup]="loginForm" (ngSubmit)="onSubmit()">
       <h2>Sign in</h2>
 
+      @let email = loginForm.controls.email;
+      @let password = loginForm.controls.password;
+      @let emailInvalid = email.touched && email.invalid;
+      @let passwordInvalid = password.touched && password.invalid;
       <label for="email">Email</label>
       <input pInputText id="email" type="email" autocomplete="username"
-        placeholder="name@example.com" formControlName="email" required />
+        placeholder="name@example.com" formControlName="email" required
+        [attr.aria-invalid]="emailInvalid" [attr.aria-describedby]="emailInvalid ? 'login-email-error' : null" />
+      @if (emailInvalid) {
+        <p id="login-email-error" class="form-error" role="alert">
+          {{ email.hasError('required') ? 'Enter your email.' : 'Enter a valid email address.' }}
+        </p>
+      }
 
       <label for="password">Password</label>
       <input pInputText id="password" type="password" autocomplete="current-password"
-        formControlName="password" required />
+        formControlName="password" required
+        [attr.aria-invalid]="passwordInvalid" [attr.aria-describedby]="passwordInvalid ? 'login-password-error' : null" />
+      @if (passwordInvalid) {
+        <p id="login-password-error" class="form-error" role="alert">Enter your password.</p>
+      }
 
       @if (message()) {
-        <p role="alert">{{ message() }}</p>
+        <p class="form-error" role="alert">{{ message() }}</p>
       }
 
       <button pButton type="submit">Sign in</button>

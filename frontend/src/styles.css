@@ -25,6 +25,7 @@ body {
     --alcove-border: #e4ddef;
     --alcove-accent: #6425c9;
     --alcove-accent-hover: #5018a8;
+    --alcove-error: #8f1627;
 }
 
 :root.app-dark {
@@ -36,4 +37,5 @@ body {
     --alcove-border: #392b4a;
     --alcove-accent: #cfaafe;
     --alcove-accent-hover: #e0cbff;
+    --alcove-error: #ffadb9;
 }

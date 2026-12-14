@@ -64,6 +64,17 @@
     min-height: 2.75rem;
 }
 
+/* Form validation feedback */
+.form-error {
+    color: var(--alcove-error);
+    font-size: 0.875rem;
+}
+
+.login-form input[aria-invalid="true"] {
+    border-color: var(--alcove-error);
+    margin-block-end: 0;
+}
+
 .login-form input {
     margin-block-end: 0.625rem;
     background: var(--alcove-surface);

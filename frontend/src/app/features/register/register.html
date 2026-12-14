@@ -3,23 +3,48 @@
     <form class="login-form" [formGroup]="form" (ngSubmit)="submit()">
       <h2>Create account</h2>
 
+      @let nameError = fieldError('name');
+      @let emailError = fieldError('email');
+      @let passwordError = fieldError('password');
+      @let confirmationError = fieldError('password_confirmation');
       <label for="register-name">Name</label>
-      <input pInputText id="register-name" autocomplete="name" formControlName="name" required />
+      <input pInputText id="register-name" autocomplete="name" formControlName="name" required
+        (input)="clearFieldError('name')" [attr.aria-invalid]="!!nameError"
+        [attr.aria-describedby]="nameError ? 'register-name-error' : null" />
+      @if (nameError) {
+        <p id="register-name-error" class="form-error" role="alert">{{ nameError }}</p>
+      }
 
       <label for="register-email">Email</label>
-      <input pInputText id="register-email" type="email" autocomplete="email" formControlName="email" required />
+      <input pInputText id="register-email" type="email" autocomplete="email" formControlName="email" required
+        (input)="clearFieldError('email')" [attr.aria-invalid]="!!emailError"
+        [attr.aria-describedby]="emailError ? 'register-email-error' : null" />
+      @if (emailError) {
+        <p id="register-email-error" class="form-error" role="alert">{{ emailError }}</p>
+      }
 
       <label for="register-password">Password</label>
       <input pInputText id="register-password" type="password" autocomplete="new-password"
-        formControlName="password" aria-describedby="register-password-hint" required />
-      <p id="register-password-hint" class="text-sm text-[var(--alcove-muted)]">Use at least 15 characters.</p>
+        formControlName="password" required (input)="clearFieldError('password')"
+        [attr.aria-invalid]="!!passwordError"
+        [attr.aria-describedby]="passwordError ? 'register-password-error' : 'register-password-hint'" />
+      @if (passwordError) {
+        <p id="register-password-error" class="form-error" role="alert">{{ passwordError }}</p>
+      } @else {
+        <p id="register-password-hint" class="text-sm text-[var(--alcove-muted)]">Use at least 15 characters.</p>
+      }
 
       <label for="register-confirmation">Confirm password</label>
       <input pInputText id="register-confirmation" type="password" autocomplete="new-password"
-        formControlName="password_confirmation" required />
+        formControlName="password_confirmation" required (input)="clearFieldError('password_confirmation')"
+        [attr.aria-invalid]="!!confirmationError"
+        [attr.aria-describedby]="confirmationError ? 'register-confirmation-error' : null" />
+      @if (confirmationError) {
+        <p id="register-confirmation-error" class="form-error" role="alert">{{ confirmationError }}</p>
+      }
 
       @if (message()) {
-        <p role="alert">{{ message() }}</p>
+        <p class="form-error" role="alert">{{ message() }}</p>
       }
 
       <button pButton type="submit" [disabled]="submitting()">Create account</button>

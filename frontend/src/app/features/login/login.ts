@@ -6,7 +6,7 @@ import { ButtonModule } from 'primeng/button';
 import { AuthService } from '../../core/services/auth-service';
 import { Session } from '../../core/auth/session';
 import { rateLimitMessage } from '../../core/auth/rate-limit-message';
-import { switchMap } from 'rxjs';
+import { catchError, EMPTY, switchMap, throwError } from 'rxjs';
 
 @Component({
   imports: [InputTextModule, ReactiveFormsModule, ButtonModule, RouterLink],
@@ -15,36 +15,33 @@ import { switchMap } from 'rxjs';
   templateUrl: './login.html',
 })
 export class Login {
-  loginForm: FormGroup;
+  protected readonly loginForm = new FormGroup({
+    email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] }),
+    password: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+  });
   protected readonly message = signal('');
   private readonly authService = inject(AuthService);
   private readonly session = inject(Session);
 
-  constructor() {
-    this.loginForm = new FormGroup({
-      email: new FormControl('', [Validators.required, Validators.email]),
-      password: new FormControl('', [Validators.required])
-    });
-  }
-
-  onSubmit() {
+  // Show validation errors before submitting credentials.
+  onSubmit(): void {
     this.message.set('');
+    this.loginForm.markAllAsTouched();
+    if (this.loginForm.invalid) return;
+
     const { email, password } = this.loginForm.getRawValue();
-    if (this.loginForm.valid) {
-      this.authService.login(email, password).pipe(
-        switchMap(() => this.authService.getCurrentUser())
-      ).subscribe({
-        next: () => this.session.confirmSignIn(),
-        error: (error) => {
-          const message = rateLimitMessage(error);
-          if (message) {
-            this.message.set(message);
-          } else {
-            console.error('Login or session check failed', error.status);
-          }
-        },
-      });
-    }
-    return true;
+    this.authService.login(email, password).pipe(
+      catchError(error => {
+        if (error.status === 401) {
+          this.message.set('Invalid email or password.');
+          return EMPTY;
+        }
+        return throwError(() => error);
+      }),
+      switchMap(() => this.authService.getCurrentUser()),
+    ).subscribe({
+      next: () => this.session.confirmSignIn(),
+      error: error => this.message.set(rateLimitMessage(error) ?? 'Could not sign in. Please try again.'),
+    });
   }
 }
