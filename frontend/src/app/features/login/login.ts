@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { InputTextModule } from 'primeng/inputtext';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -7,7 +8,7 @@ import { Session } from '../../core/auth/session';
 import { switchMap } from 'rxjs';
 
 @Component({
-  imports: [InputTextModule, ReactiveFormsModule, ButtonModule],
+  imports: [InputTextModule, ReactiveFormsModule, ButtonModule, RouterLink],
   selector: 'app-login',
   styleUrl: './login.css',
   templateUrl: './login.html',

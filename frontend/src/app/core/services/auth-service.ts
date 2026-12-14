@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import {HttpClient } from '@angular/common/http';
 import { switchMap } from 'rxjs';
+import type { Registration } from '../../model/registration.model';
 
 @Injectable({providedIn: 'root'})
 export class AuthService {
@@ -16,6 +17,15 @@ export class AuthService {
       switchMap(() =>
         this.http.post<void>('/api/v1/login', { email, password })
       )
+    );
+  }
+
+  // Prepare CSRF cookies before creating the account.
+  register(details: Registration) {
+    return this.prepareSession().pipe(
+      switchMap(() => this.http.post<void>('/api/v1/register', details, {
+        headers: { Accept: 'application/json' },
+      })),
     );
   }
 

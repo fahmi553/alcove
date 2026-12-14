@@ -1,0 +1,34 @@
+<section class="login-layout" aria-label="Create an Alcove account">
+  <div class="login-form-panel">
+    <form class="login-form" [formGroup]="form" (ngSubmit)="submit()">
+      <h2>Create account</h2>
+
+      <label for="register-name">Name</label>
+      <input pInputText id="register-name" autocomplete="name" formControlName="name" required />
+
+      <label for="register-email">Email</label>
+      <input pInputText id="register-email" type="email" autocomplete="email" formControlName="email" required />
+
+      <label for="register-password">Password</label>
+      <input pInputText id="register-password" type="password" autocomplete="new-password"
+        formControlName="password" aria-describedby="register-password-hint" required />
+      <p id="register-password-hint" class="text-sm text-[var(--alcove-muted)]">Use at least 15 characters.</p>
+
+      <label for="register-confirmation">Confirm password</label>
+      <input pInputText id="register-confirmation" type="password" autocomplete="new-password"
+        formControlName="password_confirmation" required />
+
+      @if (message()) {
+        <p role="alert">{{ message() }}</p>
+      }
+
+      <button pButton type="submit" [disabled]="submitting()">Create account</button>
+      <a class="text-sm text-[var(--alcove-accent)] underline" routerLink="/login">Sign in</a>
+    </form>
+  </div>
+
+  <div class="login-brand">
+    <img src="/Alcove.png" alt="" width="144" height="103" />
+    <p>Make space for what matters.</p>
+  </div>
+</section>
