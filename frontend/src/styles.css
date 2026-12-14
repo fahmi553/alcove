@@ -14,3 +14,26 @@ body {
 body {
     font-family: system-ui, sans-serif;
 }
+
+/* Alcove shell theme */
+:root {
+    color-scheme: light;
+    --alcove-canvas: #f8f6fc;
+    --alcove-surface: #ffffff;
+    --alcove-text: #1a1225;
+    --alcove-muted: #61556d;
+    --alcove-border: #e4ddef;
+    --alcove-accent: #6425c9;
+    --alcove-accent-hover: #5018a8;
+}
+
+:root.app-dark {
+    color-scheme: dark;
+    --alcove-canvas: #100d15;
+    --alcove-surface: #1b1524;
+    --alcove-text: #f6efff;
+    --alcove-muted: #c0b1d0;
+    --alcove-border: #392b4a;
+    --alcove-accent: #cfaafe;
+    --alcove-accent-hover: #e0cbff;
+}

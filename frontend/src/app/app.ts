@@ -1,11 +1,16 @@
 import { HealthResponse } from './model/api-health.model';
 import { Component, signal, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterOutlet } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
+import { Header } from './features/layouts/header/header';
+import { Footer } from './features/layouts/footer/footer';
+import { Sidebar } from './features/layouts/sidebar/sidebar';
+import { Session } from './core/auth/session';
+import { AuthService } from './core/services/auth-service';
 import { ApiHealthService } from './core/services/api-health.service';
 
 @Component({
-  imports: [RouterOutlet, ButtonModule, ],
+  imports: [RouterOutlet, Header, Footer, Sidebar],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -16,6 +21,20 @@ export class App {
   protected readonly health = signal<HealthResponse | null>(null);
   protected readonly isChecking = signal(false);
   protected readonly healthError = signal('');
+  protected readonly signedIn = inject(Session).signedIn;
+
+  // Check whether the browser already has a Laravel session.
+  constructor() {
+    const session = inject(Session);
+    inject(AuthService).getCurrentUser().pipe(takeUntilDestroyed()).subscribe({
+      next: () => session.restore(true),
+      error: error => {
+        if (error.status === 401) {
+          session.restore(false);
+        }
+      },
+    });
+  }
 
   checkApiHealth() {
     this.health.set(null);

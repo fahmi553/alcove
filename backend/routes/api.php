@@ -16,3 +16,5 @@ Route::get('/v1/health', function () {
     ]);
 });
 Route::post('/v1/login', [AuthController::class, 'login']);
+Route::post('/v1/logout', [AuthController::class, 'logout'])
+    ->middleware('auth:sanctum');

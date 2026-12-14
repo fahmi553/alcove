@@ -1,0 +1,27 @@
+.shell-action {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    padding-inline: 0.875rem;
+    border: 1px solid var(--alcove-border);
+    border-radius: 0.625rem;
+    color: var(--alcove-accent);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.shell-action:hover,
+.theme-toggle[aria-pressed="true"] {
+    background: var(--alcove-canvas);
+    color: var(--alcove-accent-hover);
+}
+
+.shell-action:focus-visible {
+    outline: 2px solid var(--alcove-accent);
+    outline-offset: 2px;
+}
+
+.shell-action:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}

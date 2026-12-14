@@ -1,14 +1,13 @@
 import { Component, inject } from '@angular/core';
 import { InputTextModule } from 'primeng/inputtext';
-import { LabelModule } from 'primeng/label';
-import { Envelope } from '@primeicons/angular/envelope';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { AuthService } from '../../core/services/auth-service';
+import { Session } from '../../core/auth/session';
 import { switchMap } from 'rxjs';
 
 @Component({
-  imports: [LabelModule, InputTextModule, Envelope, ReactiveFormsModule, ButtonModule],
+  imports: [InputTextModule, ReactiveFormsModule, ButtonModule],
   selector: 'app-login',
   styleUrl: './login.css',
   templateUrl: './login.html',
@@ -16,6 +15,7 @@ import { switchMap } from 'rxjs';
 export class Login {
   loginForm: FormGroup;
   private readonly authService = inject(AuthService);
+  private readonly session = inject(Session);
 
   constructor() {
     this.loginForm = new FormGroup({
@@ -30,7 +30,7 @@ export class Login {
       this.authService.login(email, password).pipe(
         switchMap(() => this.authService.getCurrentUser())
       ).subscribe({
-        next: () => console.log('Login session verified'),
+        next: () => this.session.confirmSignIn(),
         error: (error) => console.error('Login or session check failed', error.status),
       });
     }

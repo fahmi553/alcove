@@ -21,6 +21,15 @@ export class AuthService {
 
   // Fetch the user identified by the browser session.
   getCurrentUser() {
-    return this.http.get<unknown>('/api/user');
+    return this.http.get<unknown>('/api/user', {
+      headers: { Accept: 'application/json' },
+    });
+  }
+
+  // End the current browser session.
+  logout() {
+    return this.http.post<void>('/api/v1/logout', null, {
+      headers: { Accept: 'application/json' },
+    });
   }
 }
