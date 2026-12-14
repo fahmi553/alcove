@@ -7,6 +7,8 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
@@ -21,17 +23,33 @@ class AuthController extends Controller
         return response()->noContent();
     }
 
+    // Sign in with a per-email limit on failed attempts.
     public function login(Request $request)
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
-         if (Auth::attempt($credentials)){
+        $key = 'login-failures:'.hash('sha256', Str::lower($credentials['email']));
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return response()->json(
+                ['message' => 'Too Many Attempts.'],
+                429,
+                ['Retry-After' => RateLimiter::availableIn($key)],
+            );
+        }
+
+        if (Auth::attempt($credentials)) {
+            RateLimiter::clear($key);
             $request->session()->regenerate();
+
             return response()->noContent();
-         }
-         return response()->json(['message' => 'Invalid email or password.'], 401);
+        }
+
+        RateLimiter::hit($key, 60);
+
+        return response()->json(['message' => 'Invalid email or password.'], 401);
     }
 
     // End the browser session and refresh its CSRF token.

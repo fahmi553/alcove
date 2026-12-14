@@ -15,7 +15,7 @@ Route::get('/v1/health', function () {
         'message' => 'Alcove API is running',
     ]);
 });
-Route::post('/v1/login', [AuthController::class, 'login']);
-Route::post('/v1/register', [AuthController::class, 'register']);
+Route::post('/v1/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/v1/register', [AuthController::class, 'register'])->middleware('throttle:register');
 Route::post('/v1/logout', [AuthController::class, 'logout'])
     ->middleware('auth:sanctum');
