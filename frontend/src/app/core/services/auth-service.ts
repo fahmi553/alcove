@@ -1,0 +1,26 @@
+import { inject, Injectable } from '@angular/core';
+import {HttpClient } from '@angular/common/http';
+import { switchMap } from 'rxjs';
+
+@Injectable({providedIn: 'root'})
+export class AuthService {
+  private readonly http = inject(HttpClient);
+
+  prepareSession(){
+    return this.http.get<void>('/sanctum/csrf-cookie')
+  }
+
+  // Prepare CSRF cookies before sending credentials.
+  login(email: string, password: string) {
+    return this.prepareSession().pipe(
+      switchMap(() =>
+        this.http.post<void>('/api/v1/login', { email, password })
+      )
+    );
+  }
+
+  // Fetch the user identified by the browser session.
+  getCurrentUser() {
+    return this.http.get<unknown>('/api/user');
+  }
+}

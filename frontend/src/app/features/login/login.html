@@ -1,0 +1,38 @@
+<!--  -->
+<div style="height:100%;width:100%;display:inline-block">
+
+    <div class="splitdiv" id="leftdiv">
+      <div id="leftdivcard">
+        <h1 style="padding-top:20px;text-align:center">Sign In</h1>
+          <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+  <div class="flex flex-wrap justify-center">
+            <div class="flex flex-col gap-2 w-full max-w-sm">
+                <label pLabel for="email" class="font-medium">
+                    <svg data-p-icon="envelope" />
+                    <span>Email</span>
+                </label>
+                <input pInputText id="email" type="email" placeholder="name@example.com" required aria-required="true" formControlName="email" />
+                <label pLabel for="password" class="font-medium">
+                    <span>Password</span>
+                </label>
+                <input pInputText id="password" type="password" placeholder="Enter your password" required aria-required="true" formControlName="password" />
+            </div>
+        </div>
+        <div class="flex justify-center">
+            <button pButton type="submit">Submit</button>
+        </div>
+</form>
+      </div>
+    </div>
+
+    <div class="splitdiv" id="rightdiv">
+      <div id="rightdivcard">
+        <h1 style="padding-top:20px;text-align:center;color:white">New here ?</h1>
+        <p style="color:white;text-align:center">Do you want to discover new things ? Just Register !</p>
+        <div style="text-align:center">
+            <button id="rightbutton" class="ripple">Sign Up</button>
+        </div>
+      </div>
+    </div>
+
+    </div>

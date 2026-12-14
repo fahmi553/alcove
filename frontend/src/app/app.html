@@ -1,4 +1,4 @@
-<div class="min-h-screen flex items-center justify-center bg-surface-100 dark:bg-surface-950">
+<!-- <div class="min-h-screen flex items-center justify-center bg-surface-100 dark:bg-surface-950">
   <div class="p-8 rounded-2xl shadow-lg bg-surface-0 dark:bg-surface-900 text-center">
 
     <h1 class="text-4xl font-bold text-primary">
@@ -9,11 +9,31 @@
       Make space for what matters.
     </p>
 
-    <p-button
-      label="Get Started"
-      icon="pi pi-arrow-right"
-      iconPos="right"
-    />
+    <div class="flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <p-button
+        label="Get Started"
+        icon="pi pi-arrow-right"
+        iconPos="right"
+      />
+
+      <p-button
+        label="API Health Check"
+        (click)="checkApiHealth()"
+        [loading]="isChecking()"
+      />
+    </div>
+    @if (healthError()) {
+      <p>{{ healthError() }}</p>
+    }
+
+    @if (health(); as result) {
+      <p>Application: {{ result.application }}</p>
+      <p>Status: {{ result.status }}</p>
+      <p>Message: {{ result.message }}</p>
+    }
+
+
 
   </div>
-</div>
+</div> -->
+<router-outlet/>

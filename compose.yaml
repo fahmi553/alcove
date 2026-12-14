@@ -19,6 +19,13 @@ services:
     build:
       context: ./backend
     container_name: alcove-backend
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: database
+      DB_PORT: "5432"
+      DB_DATABASE: alcove
+      DB_USERNAME: alcove
+      DB_PASSWORD: &docker_db_password ${DOCKER_DB_PASSWORD:?Set DOCKER_DB_PASSWORD in the root .env}
     ports:
      - "8001:8000"
     volumes:
@@ -32,15 +39,16 @@ services:
         condition: service_healthy
 
   database:
-    image: postgres:17
+    image: postgres:19
     container_name: alcove-database
     restart: unless-stopped
     environment:
       POSTGRES_DB: alcove
       POSTGRES_USER: alcove
-      POSTGRES_PASSWORD: alcove_dev_password
+      POSTGRES_PASSWORD: *docker_db_password
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # Use a fresh volume so the PostgreSQL 17 data remains recoverable.
+      - postgres19_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U alcove -d alcove"]
       interval: 5s
@@ -50,4 +58,4 @@ services:
 volumes:
   frontend_modules:
   backend_vendor:
-  postgres_data:
+  postgres19_data:

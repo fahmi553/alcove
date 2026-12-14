@@ -8,6 +8,7 @@ import { provideRouterStore } from '@ngrx/router-store';
 import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeuix/themes/aura';
 import { provideHttpClient } from '@angular/common/http';
+import { environment } from './environments/environment.local';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -19,6 +20,7 @@ export const appConfig: ApplicationConfig = {
     provideRouterStore(),
     provideHttpClient(),
     providePrimeNG({
+      license: environment.primeNgLicenseKey,
       theme: {
         preset: Aura,
         options: {
