@@ -1,0 +1,17 @@
+@if (personal.signedIn()) {
+  <section class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8" aria-labelledby="workspace-title">
+    <a routerLink="/" class="text-sm text-[var(--alcove-accent)] underline">Back to dashboard</a>
+    <div class="mt-4 rounded-2xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-6 sm:p-8">
+      <h2 id="workspace-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">
+        {{ personal.workspace()?.name ?? 'Personal Workspace' }}
+      </h2>
+      @if (personal.status() === 'loading') {
+        <p class="mt-2 text-[var(--alcove-muted)]" role="status">Loading your workspace…</p>
+      } @else if (personal.status() === 'missing') {
+        <p class="mt-2 text-[var(--alcove-muted)]">This account does not have a personal workspace.</p>
+      } @else if (personal.status() === 'error') {
+        <p class="mt-2 text-[var(--alcove-error)]" role="alert">Could not load your workspace.</p>
+      }
+    </div>
+  </section>
+}

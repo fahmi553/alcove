@@ -2,6 +2,10 @@ import { Routes } from '@angular/router';
 
 export const routes: Routes = [
   {
+    path: 'workspaces/personal',
+    loadComponent: () => import('./features/personal-workspace/personal-workspace').then((m) => m.PersonalWorkspace),
+  },
+  {
     path: '',
     pathMatch: 'full',
     loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),
