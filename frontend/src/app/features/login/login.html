@@ -12,6 +12,10 @@
       <input pInputText id="password" type="password" autocomplete="current-password"
         formControlName="password" required />
 
+      @if (message()) {
+        <p role="alert">{{ message() }}</p>
+      }
+
       <button pButton type="submit">Sign in</button>
       <a class="text-sm text-[var(--alcove-accent)] underline" routerLink="/register">Create account</a>
     </form>

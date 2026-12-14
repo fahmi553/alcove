@@ -7,6 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { finalize, switchMap } from 'rxjs';
 import { Session } from '../../core/auth/session';
+import { rateLimitMessage } from '../../core/auth/rate-limit-message';
 import { AuthService } from '../../core/services/auth-service';
 
 @Component({
@@ -55,6 +56,12 @@ export class Register {
         void this.router.navigateByUrl('/');
       },
       error: (error: HttpErrorResponse) => {
+        const retryMessage = rateLimitMessage(error);
+        if (retryMessage) {
+          this.message.set(retryMessage);
+          return;
+        }
+
         const message = error.status === 422 ? error.error?.message : undefined;
         this.message.set(typeof message === 'string' ? message : 'Could not complete registration. Try signing in if the account was created.');
       },
