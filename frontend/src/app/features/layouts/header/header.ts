@@ -1,6 +1,6 @@
 import { DOCUMENT, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Session } from '../../../core/auth/session';
 import { AuthService } from '../../../core/services/auth-service';
@@ -14,6 +14,7 @@ import { AuthService } from '../../../core/services/auth-service';
 export class Header {
   private readonly document = inject(DOCUMENT);
   private readonly session = inject(Session);
+  private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly signedIn = this.session.signedIn;
@@ -46,7 +47,10 @@ export class Header {
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.signingOut.set(false)),
     ).subscribe({
-      next: () => this.session.confirmSignOut(),
+      next: () => {
+        this.session.confirmSignOut();
+        void this.router.navigateByUrl('/login');
+      },
       error: error => console.error('Sign out failed', error.status),
     });
   }

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { App } from './app';
 import { AuthService } from './core/services/auth-service';
@@ -46,6 +46,7 @@ describe('App', () => {
   });
 
   it('changes the layout after logout succeeds', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(App);
     currentUser.next({ id: 1 });
     await fixture.whenStable();
@@ -54,6 +55,7 @@ describe('App', () => {
       .find(item => item.textContent?.trim() === 'Sign out');
     expect(button).toBeDefined();
     button?.click();
+    expect(navigate).not.toHaveBeenCalled();
     expect(compiled.querySelector('app-sidebar')).not.toBeNull();
 
     logout.next(undefined);
@@ -61,5 +63,6 @@ describe('App', () => {
     await fixture.whenStable();
     expect(compiled.querySelector('app-sidebar')).toBeNull();
     expect(compiled.querySelector('app-header a')?.textContent).toBe('Sign in');
+    expect(navigate).toHaveBeenCalledWith('/login');
   });
 });
