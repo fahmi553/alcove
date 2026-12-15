@@ -9,6 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'type', 'owner_id'])]
 class Workspace extends Model
 {
+    // Find the private workspace owned by this user.
+    public static function personalFor(User $owner): self
+    {
+        return self::query()->where('owner_id', $owner->id)->where('type', 'personal')->firstOrFail();
+    }
+
     // Notes stored in this workspace.
     public function notes(): HasMany
     {

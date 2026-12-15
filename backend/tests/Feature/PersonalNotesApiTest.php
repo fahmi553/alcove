@@ -1,0 +1,67 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Models\Workspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PersonalNotesApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const NOTES = '/api/v1/workspaces/personal/notes';
+
+    public function test_owner_can_create_open_and_update_a_note(): void
+    {
+        $user = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($user);
+        $this->actingAs($user, 'web');
+
+        $this->postJson(self::NOTES, ['title' => '   '])->assertUnprocessable()->assertJsonValidationErrors('title');
+        $note = $this->postJson(self::NOTES, ['title' => 'Trip ideas'])
+            ->assertCreated()->assertJsonPath('data.body', '')->json('data.id');
+        $path = self::NOTES.'/'.$note;
+
+        $this->patchJson($path, ['body' => "Pack light.\nBring a map."])
+            ->assertOk()->assertJsonPath('data.title', 'Trip ideas');
+        $this->getJson($path)->assertOk()->assertJsonPath('data.body', "Pack light.\nBring a map.");
+        $this->patchJson($path, ['body' => ''])->assertOk()->assertJsonPath('data.body', '');
+        $this->assertDatabaseHas('notes', ['id' => $note, 'workspace_id' => $workspace->id, 'body' => '']);
+    }
+
+    public function test_list_contains_only_the_users_note_summaries_and_is_paginated(): void
+    {
+        $user = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($user);
+        $other = Workspace::createPersonalFor(User::factory()->create());
+        $other->notes()->create(['title' => 'Private note', 'body' => 'Private body']);
+
+        for ($i = 1; $i <= 21; $i++) {
+            $workspace->notes()->create(['title' => 'Note '.$i, 'body' => 'Body']);
+        }
+
+        $this->actingAs($user, 'web');
+        $this->getJson(self::NOTES)
+            ->assertOk()->assertJsonCount(20, 'data')->assertJsonPath('meta.total', 21)
+            ->assertJsonPath('data.0.title', 'Note 21')->assertJsonMissingPath('data.0.body');
+        $this->getJson(self::NOTES.'?page=2')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Note 1');
+    }
+
+    public function test_other_users_cannot_open_or_edit_the_note(): void
+    {
+        $workspace = Workspace::createPersonalFor(User::factory()->create());
+        $note = $workspace->notes()->create(['title' => 'Private note', 'body' => 'Private body']);
+        $path = self::NOTES.'/'.$note->id;
+        $this->getJson($path)->assertUnauthorized();
+
+        $other = User::factory()->create();
+        Workspace::createPersonalFor($other);
+        $this->actingAs($other, 'web');
+        $this->getJson($path)->assertNotFound();
+        $this->patchJson($path, ['body' => 'Changed'])->assertNotFound();
+        $this->assertDatabaseHas('notes', ['id' => $note->id, 'body' => 'Private body']);
+    }
+}
