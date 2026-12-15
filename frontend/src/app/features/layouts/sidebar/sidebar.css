@@ -1,0 +1,33 @@
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 0.5rem;
+  text-align: left;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+/* Keep the mobile disclosure out of the desktop navigation. */
+@media (min-width: 48rem) {
+  button.nav-link {
+    display: none;
+  }
+}
+
+.nav-link:hover {
+  background: var(--alcove-canvas);
+}
+
+.nav-link.is-active {
+  background: color-mix(in srgb, var(--alcove-accent) 13%, var(--alcove-surface));
+  color: var(--alcove-accent);
+  font-weight: 600;
+}
+
+.nav-link:focus-visible {
+  outline: 2px solid var(--alcove-accent);
+  outline-offset: 2px;
+}

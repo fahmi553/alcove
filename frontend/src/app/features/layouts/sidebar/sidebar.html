@@ -1,3 +1,23 @@
-<aside aria-label="Workspace" class="h-full border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-4 md:w-56 md:border-r md:border-b-0 md:px-6 md:py-6">
-  <h2 class="border-l-2 border-[var(--alcove-accent)] pl-3 text-sm font-semibold">Workspace</h2>
+<aside class="h-full border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 md:w-56 md:border-r md:border-b-0 md:py-6">
+  <button type="button" class="nav-link w-full justify-between md:hidden"
+    aria-controls="workspace-navigation" [attr.aria-expanded]="mobileOpen()"
+    (click)="mobileOpen.update(open => !open)">
+    Workspace navigation
+    <i class="pi" [class.pi-chevron-up]="mobileOpen()" [class.pi-chevron-down]="!mobileOpen()" aria-hidden="true"></i>
+  </button>
+
+  <nav id="workspace-navigation" aria-label="Workspace navigation" class="md:block" [class.hidden]="!mobileOpen()">
+    <a class="nav-link" routerLink="/" routerLinkActive="is-active"
+      [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page" (click)="mobileOpen.set(false)">
+      <i class="pi pi-th-large" aria-hidden="true"></i>
+      Dashboard
+    </a>
+
+    <p class="mt-5 mb-2 px-3 text-xs font-semibold text-[var(--alcove-muted)]">Workspaces</p>
+    <a class="nav-link" routerLink="/workspaces/personal" routerLinkActive="is-active"
+      ariaCurrentWhenActive="page" (click)="mobileOpen.set(false)">
+      <i class="pi pi-folder" aria-hidden="true"></i>
+      Personal Workspace
+    </a>
+  </nav>
 </aside>
