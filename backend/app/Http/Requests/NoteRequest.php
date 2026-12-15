@@ -12,6 +12,7 @@ class NoteRequest extends FormRequest
         return [
             'title' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'string'] : ['required', 'string'],
             'body' => ['nullable', 'string'],
+            'pinned' => $this->isMethod('PATCH') ? ['sometimes', 'boolean'] : ['prohibited'],
         ];
     }
 

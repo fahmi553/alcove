@@ -1,5 +1,24 @@
+/* Stretch the routed page so the notes pane reaches the app footer. */
+:host {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .note-option:hover,
 .note-option[aria-current="true"] {
   background: var(--alcove-canvas);
   color: var(--alcove-accent);
+}
+
+/* Selection stays visible independently of hover. */
+.note-option[aria-current="true"] {
+  border-color: var(--alcove-border);
+  border-inline-start-color: var(--alcove-accent);
+}
+
+.note-option:focus-visible,
+.writing-area:focus-visible {
+  outline: 2px solid var(--alcove-accent);
+  outline-offset: 2px;
 }

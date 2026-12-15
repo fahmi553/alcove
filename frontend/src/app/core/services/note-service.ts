@@ -18,6 +18,11 @@ export class NoteService {
     return this.http.get<{ data: Note }>(`${this.url}/${id}`, { headers: this.headers });
   }
 
+  // Update the pin independently of any unsaved edits.
+  setPinned(id: number, pinned: boolean) {
+    return this.http.patch<{ data: Note }>(`${this.url}/${id}`, { pinned }, { headers: this.headers });
+  }
+
   // Persist a new note or update the currently open note.
   save(id: number | null, draft: NoteDraft) {
     const options = { headers: this.headers };

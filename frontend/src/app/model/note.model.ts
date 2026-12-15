@@ -2,6 +2,7 @@ export interface NoteSummary {
   id: number;
   title: string;
   updated_at: string;
+  pinned: boolean;
 }
 
 export interface Note extends NoteSummary {

@@ -4,19 +4,21 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Requests\NoteRequest;
 use App\Http\Resources\NoteResource;
+use App\Models\Note;
 use App\Models\Workspace;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class NoteController
 {
-    // List the signed-in user's note summaries, newest edits first.
+    // List pinned notes first, then order each group by last edit.
     public function index(Request $request): AnonymousResourceCollection
     {
         $notes = Workspace::personalFor($request->user())->notes()
+            ->orderByDesc('pinned')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(20, ['id', 'title', 'updated_at']);
+            ->paginate(20, ['id', 'title', 'pinned', 'updated_at']);
 
         return NoteResource::collection($notes);
     }
@@ -39,7 +41,13 @@ class NoteController
     public function update(NoteRequest $request, string $note): NoteResource
     {
         $record = Workspace::personalFor($request->user())->notes()->findOrFail($note);
-        $record->update($request->noteAttributes());
+        $attributes = $request->noteAttributes();
+
+        if (array_keys($attributes) === ['pinned']) {
+            Note::withoutTimestamps(fn () => $record->update($attributes));
+        } else {
+            $record->update($attributes);
+        }
 
         return new NoteResource($record);
     }

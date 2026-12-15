@@ -62,6 +62,27 @@ class PersonalNotesApiTest extends TestCase
         $this->actingAs($other, 'web');
         $this->getJson($path)->assertNotFound();
         $this->patchJson($path, ['body' => 'Changed'])->assertNotFound();
+        $this->patchJson($path, ['pinned' => true])->assertNotFound();
         $this->assertDatabaseHas('notes', ['id' => $note->id, 'body' => 'Private body']);
+    }
+
+    public function test_pinning_a_note_changes_its_list_position_without_changing_its_edit_time(): void
+    {
+        $user = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($user);
+        $older = $workspace->notes()->create(['title' => 'Older note', 'body' => 'Keep this body']);
+        $this->travel(1)->minutes();
+        $newer = $workspace->notes()->create(['title' => 'Newer note', 'body' => '']);
+        $this->travel(1)->minutes();
+        $this->actingAs($user, 'web');
+
+        $this->patchJson(self::NOTES.'/'.$older->id, ['pinned' => true])
+            ->assertOk()->assertJsonPath('data.pinned', true)->assertJsonPath('data.body', 'Keep this body');
+        $this->assertTrue($older->fresh()->updated_at->equalTo($older->updated_at));
+        $this->getJson(self::NOTES)->assertJsonPath('data.0.id', $older->id);
+
+        $this->patchJson(self::NOTES.'/'.$older->id, ['pinned' => false])
+            ->assertOk()->assertJsonPath('data.pinned', false);
+        $this->getJson(self::NOTES)->assertJsonPath('data.0.id', $newer->id);
     }
 }

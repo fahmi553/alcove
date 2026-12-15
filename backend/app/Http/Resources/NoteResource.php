@@ -14,6 +14,7 @@ class NoteResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'body' => $this->whenHas('body'),
+            'pinned' => $this->pinned,
             'updated_at' => $this->updated_at,
         ];
     }

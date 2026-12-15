@@ -1,37 +1,52 @@
 @if (signedIn()) {
-  <section class="w-full px-4 py-8 sm:px-8" aria-labelledby="notes-title">
-    <a routerLink="/workspaces/personal" class="text-sm text-[var(--alcove-accent)] underline">Personal Workspace</a>
-    <h2 id="notes-title" class="mt-2 mb-6 text-2xl font-semibold tracking-tight sm:text-3xl">Notes</h2>
+  <section class="flex w-full flex-1 flex-col" aria-labelledby="notes-title">
+    <!-- Workspace Context -->
+    <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 sm:px-6">
+      <a routerLink="/workspaces/personal" class="text-sm text-[var(--alcove-accent)] underline">Personal Workspace</a>
+      <span class="text-[var(--alcove-muted)]" aria-hidden="true">/</span>
+      <h2 id="notes-title" class="text-sm font-semibold">Notes</h2>
+    </header>
 
-    <div class="grid gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+    <div class="grid flex-1 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <!-- Notes List -->
-      <div class="rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 lg:block"
+      <div class="min-w-0 bg-[var(--alcove-surface)] lg:block lg:border-r lg:border-[var(--alcove-border)]"
         [class.hidden]="editorOpen()">
-        <button pButton type="button" [disabled]="saving()" (click)="newNote()">New note</button>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--alcove-border)] px-3 py-3">
+          <h3 class="text-sm font-semibold">All notes</h3>
+          <button pButton type="button" [disabled]="saving() || pinning()" (click)="newNote()">New note</button>
+        </div>
 
         @if (listError()) {
-          <p class="mt-4 text-[var(--alcove-error)]" role="alert">{{ listError() }}</p>
-          <button type="button" class="py-2 underline" (click)="loadPage(page()?.meta?.current_page ?? 1)">Retry</button>
+          <div class="px-3 py-2">
+            <p class="text-sm text-[var(--alcove-error)]" role="alert">{{ listError() }}</p>
+            <button type="button" class="py-2 text-sm underline" (click)="loadPage(page()?.meta?.current_page ?? 1)">Retry</button>
+          </div>
         }
         @if (listing()) {
-          <p class="mt-4 text-[var(--alcove-muted)]" role="status">Loading notes…</p>
+          <p class="px-3 py-4 text-sm text-[var(--alcove-muted)]" role="status">Loading notes…</p>
         } @else if (page(); as current) {
-          <ul class="mt-4 divide-y divide-[var(--alcove-border)]">
+          <ul class="space-y-1 px-2 py-2">
             @for (note of current.data; track note.id) {
               <li>
-                <button type="button" class="note-option w-full rounded-md px-3 py-3 text-left"
+                <button type="button" class="note-option w-full rounded-lg border border-transparent px-3 py-3 text-left"
                   [attr.aria-current]="note.id === noteId() ? 'true' : null"
-                  [disabled]="saving()" (click)="openNote(note.id)">
-                  <span class="block wrap-anywhere font-semibold">{{ note.title }}</span>
-                  <span class="text-sm text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
+                  [disabled]="saving() || pinning()" (click)="openNote(note.id)">
+                  <span class="block wrap-anywhere text-sm font-semibold">
+                    @if (note.pinned) {
+                      <span class="sr-only">Pinned: </span>
+                      <i class="pi pi-thumbtack me-1 text-[var(--alcove-accent)]" aria-hidden="true"></i>
+                    }
+                    {{ note.title }}
+                  </span>
+                  <span class="mt-1 block text-xs text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
                 </button>
               </li>
             } @empty {
-              <li class="py-3 text-[var(--alcove-muted)]">No notes yet.</li>
+              <li class="px-2 py-3 text-sm text-[var(--alcove-muted)]">No notes yet.</li>
             }
           </ul>
           @if (current.meta.last_page > 1) {
-            <nav aria-label="Notes pages" class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <nav aria-label="Notes pages" class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--alcove-border)] px-3 py-2 text-sm">
               <button type="button" class="py-2 underline disabled:opacity-50" [disabled]="current.meta.current_page <= 1"
                 (click)="loadPage(current.meta.current_page - 1)">Previous</button>
               <span>Page {{ current.meta.current_page }} of {{ current.meta.last_page }}</span>
@@ -43,30 +58,45 @@
       </div>
 
       <!-- Note Editor -->
-      <div class="rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-6 lg:block"
+      <div class="min-w-0 bg-[var(--alcove-canvas)] lg:block"
         [class.hidden]="!editorOpen()">
         @if (editorOpen()) {
-          <button type="button" class="mb-4 py-2 text-[var(--alcove-accent)] underline lg:hidden"
-            [disabled]="saving()" (click)="closeEditor()">Back to notes</button>
+          <button type="button" class="mx-4 mt-3 py-2 text-sm text-[var(--alcove-accent)] underline lg:hidden"
+            [disabled]="saving() || pinning()" (click)="closeEditor()">Back to notes</button>
           @if (opening()) {
-            <p role="status">Opening note…</p>
+            <p class="px-4 py-6 sm:px-8" role="status">Opening note…</p>
           } @else {
             <form [formGroup]="form" (ngSubmit)="save()">
-              <fieldset class="grid gap-3" [disabled]="saving()">
-                <label for="note-title" class="font-semibold">Title</label>
-                <input pInputText id="note-title" formControlName="title" required />
-                <label for="note-body" class="font-semibold">Note</label>
-                <textarea id="note-body" formControlName="body" rows="12"
-                  class="w-full rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] p-3"></textarea>
-                @if (editorError()) {
-                  <p class="text-[var(--alcove-error)]" role="alert">{{ editorError() }}</p>
-                }
-                <button pButton type="submit" class="justify-self-start">{{ saving() ? 'Saving…' : 'Save' }}</button>
+              <fieldset class="min-w-0" [disabled]="saving()">
+                <div class="flex min-h-16 items-center justify-end gap-3 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 sm:px-6">
+                  @if (hasUnsavedChanges()) {
+                    <span class="mr-auto text-sm text-[var(--alcove-muted)]">Unsaved changes</span>
+                  }
+                  @if (noteId() !== null) {
+                    <button pButton type="button" [disabled]="pinning()" (click)="togglePin()">
+                      {{ pinned() ? 'Unpin' : 'Pin to top' }}
+                    </button>
+                  }
+                  <button pButton type="submit" [disabled]="pinning()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                </div>
+                <div class="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8">
+                  @if (editorError()) {
+                    <p class="mb-4 text-[var(--alcove-error)]" role="alert">{{ editorError() }}</p>
+                  }
+                  <div class="grid gap-4 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-8">
+                    <label for="note-title" class="sr-only">Title</label>
+                    <input id="note-title" class="writing-area min-w-0 w-full rounded-sm bg-transparent text-2xl font-semibold tracking-tight sm:text-3xl"
+                      formControlName="title" placeholder="Title" required />
+                    <label for="note-body" class="sr-only">Note body</label>
+                    <textarea id="note-body" formControlName="body" rows="12" placeholder="Write your note"
+                      class="writing-area block w-full resize-y rounded-sm bg-transparent leading-relaxed"></textarea>
+                  </div>
+                </div>
               </fieldset>
             </form>
           }
         } @else {
-          <p class="text-[var(--alcove-muted)]">Open a note or create a new one.</p>
+          <p class="px-4 py-8 text-[var(--alcove-muted)] sm:px-8">Open a note or create a new one.</p>
         }
       </div>
     </div>

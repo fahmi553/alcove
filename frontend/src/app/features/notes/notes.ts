@@ -4,7 +4,6 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
 import { finalize, Subscription } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
@@ -14,7 +13,7 @@ import type { Note, NoteDraft, NotePage } from '../../model/note.model';
 const emptyDraft: NoteDraft = { title: '', body: '' };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, InputTextModule],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule],
   selector: 'app-notes',
   styleUrl: './notes.css',
   templateUrl: './notes.html',
@@ -34,6 +33,8 @@ export class Notes {
   protected readonly listing = signal(false);
   protected readonly opening = signal(false);
   protected readonly saving = signal(false);
+  protected readonly pinning = signal(false);
+  protected readonly pinned = signal(false);
   protected readonly listError = signal('');
   protected readonly editorError = signal('');
   protected readonly form = inject(FormBuilder).nonNullable.group({
@@ -92,7 +93,7 @@ export class Notes {
 
   // Start a new draft.
   protected newNote(): void {
-    if (this.saving() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || !this.unsavedChanges.confirmDiscard()) return;
     this.startDraft();
   }
 
@@ -107,7 +108,7 @@ export class Notes {
 
   // Open a saved note and discard stale network responses on selection changes.
   protected openNote(id: number): void {
-    if (this.saving() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
     this.startDraft();
     this.opening.set(true);
     this.editorRequest = this.service.open(id).pipe(
@@ -124,7 +125,7 @@ export class Notes {
 
   // Return to the list and clear the editor.
   protected closeEditor(): void {
-    if (this.saving() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || !this.unsavedChanges.confirmDiscard()) return;
     this.resetEditor();
   }
 
@@ -147,7 +148,7 @@ export class Notes {
 
   // Save the draft and refresh the newest notes.
   protected save(): void {
-    if (this.saving() || this.opening() || !this.editorOpen()) return;
+    if (this.saving() || this.pinning() || this.opening() || !this.editorOpen()) return;
 
     const draft = this.form.getRawValue();
     this.editorError.set('');
@@ -169,10 +170,30 @@ export class Notes {
     });
   }
 
+  // Change list priority without replacing the open draft.
+  protected togglePin(): void {
+    const id = this.noteId();
+    if (id === null || this.saving() || this.pinning()) return;
+
+    this.editorError.set('');
+    this.pinning.set(true);
+    this.editorRequest = this.service.setPinned(id, !this.pinned()).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.pinning.set(false)),
+    ).subscribe({
+      next: ({ data }) => {
+        this.pinned.set(data.pinned);
+        this.loadPage(1);
+      },
+      error: () => this.editorError.set('Could not update the pin. Try again.'),
+    });
+  }
+
   // Replace editor values with the current server version.
   private loadDraft(note: Note | NoteDraft): void {
     const draft = { title: note.title, body: note.body };
     this.noteId.set('id' in note ? note.id : null);
+    this.pinned.set('pinned' in note && note.pinned);
     this.savedDraft.set(draft);
     this.form.reset(draft);
   }
