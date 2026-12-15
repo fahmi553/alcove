@@ -30,7 +30,9 @@
         <p class="form-error" role="alert">{{ message() }}</p>
       }
 
-      <button pButton type="submit">Sign in</button>
+      <button pButton type="submit" [disabled]="submitting()" [attr.aria-busy]="submitting()">
+        {{ submitting() ? 'Signing in…' : 'Sign in' }}
+      </button>
       <a class="text-sm text-[var(--alcove-accent)] underline" routerLink="/register">Create account</a>
     </form>
   </div>
