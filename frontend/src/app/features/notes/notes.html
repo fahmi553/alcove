@@ -1,0 +1,74 @@
+@if (signedIn()) {
+  <section class="w-full px-4 py-8 sm:px-8" aria-labelledby="notes-title">
+    <a routerLink="/workspaces/personal" class="text-sm text-[var(--alcove-accent)] underline">Personal Workspace</a>
+    <h2 id="notes-title" class="mt-2 mb-6 text-2xl font-semibold tracking-tight sm:text-3xl">Notes</h2>
+
+    <div class="grid gap-4 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
+      <!-- Notes List -->
+      <div class="rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 lg:block"
+        [class.hidden]="editorOpen()">
+        <button pButton type="button" [disabled]="saving()" (click)="newNote()">New note</button>
+
+        @if (listError()) {
+          <p class="mt-4 text-[var(--alcove-error)]" role="alert">{{ listError() }}</p>
+          <button type="button" class="py-2 underline" (click)="loadPage(page()?.meta?.current_page ?? 1)">Retry</button>
+        }
+        @if (listing()) {
+          <p class="mt-4 text-[var(--alcove-muted)]" role="status">Loading notes…</p>
+        } @else if (page(); as current) {
+          <ul class="mt-4 divide-y divide-[var(--alcove-border)]">
+            @for (note of current.data; track note.id) {
+              <li>
+                <button type="button" class="note-option w-full rounded-md px-3 py-3 text-left"
+                  [attr.aria-current]="note.id === noteId() ? 'true' : null"
+                  [disabled]="saving()" (click)="openNote(note.id)">
+                  <span class="block wrap-anywhere font-semibold">{{ note.title }}</span>
+                  <span class="text-sm text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
+                </button>
+              </li>
+            } @empty {
+              <li class="py-3 text-[var(--alcove-muted)]">No notes yet.</li>
+            }
+          </ul>
+          @if (current.meta.last_page > 1) {
+            <nav aria-label="Notes pages" class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <button type="button" class="py-2 underline disabled:opacity-50" [disabled]="current.meta.current_page <= 1"
+                (click)="loadPage(current.meta.current_page - 1)">Previous</button>
+              <span>Page {{ current.meta.current_page }} of {{ current.meta.last_page }}</span>
+              <button type="button" class="py-2 underline disabled:opacity-50" [disabled]="current.meta.current_page >= current.meta.last_page"
+                (click)="loadPage(current.meta.current_page + 1)">Next</button>
+            </nav>
+          }
+        }
+      </div>
+
+      <!-- Note Editor -->
+      <div class="rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-6 lg:block"
+        [class.hidden]="!editorOpen()">
+        @if (editorOpen()) {
+          <button type="button" class="mb-4 py-2 text-[var(--alcove-accent)] underline lg:hidden"
+            [disabled]="saving()" (click)="closeEditor()">Back to notes</button>
+          @if (opening()) {
+            <p role="status">Opening note…</p>
+          } @else {
+            <form [formGroup]="form" (ngSubmit)="save()">
+              <fieldset class="grid gap-3" [disabled]="saving()">
+                <label for="note-title" class="font-semibold">Title</label>
+                <input pInputText id="note-title" formControlName="title" required />
+                <label for="note-body" class="font-semibold">Note</label>
+                <textarea id="note-body" formControlName="body" rows="12"
+                  class="w-full rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] p-3"></textarea>
+                @if (editorError()) {
+                  <p class="text-[var(--alcove-error)]" role="alert">{{ editorError() }}</p>
+                }
+                <button pButton type="submit" class="justify-self-start">{{ saving() ? 'Saving…' : 'Save' }}</button>
+              </fieldset>
+            </form>
+          }
+        } @else {
+          <p class="text-[var(--alcove-muted)]">Open a note or create a new one.</p>
+        }
+      </div>
+    </div>
+  </section>
+}

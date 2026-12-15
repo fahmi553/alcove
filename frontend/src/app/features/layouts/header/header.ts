@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Session } from '../../../core/auth/session';
 import { AuthService } from '../../../core/services/auth-service';
+import { UnsavedChanges } from '../../../core/guards/unsaved-changes';
 
 @Component({
   imports: [RouterLink],
@@ -16,6 +17,7 @@ export class Header {
   private readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
+  private readonly unsavedChanges = inject(UnsavedChanges);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly signedIn = this.session.signedIn;
   protected readonly signingOut = signal(false);
@@ -40,7 +42,7 @@ export class Header {
 
   // Keep the signed-in layout until the logout request succeeds.
   protected signOut(): void {
-    if (this.signingOut()) return;
+    if (this.signingOut() || !this.unsavedChanges.confirmDiscard()) return;
 
     this.signingOut.set(true);
     this.authService.logout().pipe(

@@ -1,0 +1,5 @@
+.note-option:hover,
+.note-option[aria-current="true"] {
+  background: var(--alcove-canvas);
+  color: var(--alcove-accent);
+}

@@ -5,7 +5,9 @@
       <h2 id="workspace-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">
         {{ personal.workspace()?.name ?? 'Personal Workspace' }}
       </h2>
-      @if (personal.status() === 'loading') {
+      @if (personal.status() === 'ready') {
+        <a routerLink="/workspaces/personal/notes" class="mt-4 inline-flex py-2 font-semibold text-[var(--alcove-accent)] underline">Notes</a>
+      } @else if (personal.status() === 'loading') {
         <p class="mt-2 text-[var(--alcove-muted)]" role="status">Loading your workspace…</p>
       } @else if (personal.status() === 'missing') {
         <p class="mt-2 text-[var(--alcove-muted)]">This account does not have a personal workspace.</p>

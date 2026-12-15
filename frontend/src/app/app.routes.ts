@@ -1,6 +1,12 @@
 import { Routes } from '@angular/router';
+import { unsavedChangesGuard } from './core/guards/unsaved-changes';
 
 export const routes: Routes = [
+  {
+    path: 'workspaces/personal/notes',
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () => import('./features/notes/notes').then((m) => m.Notes),
+  },
   {
     path: 'workspaces/personal',
     loadComponent: () => import('./features/personal-workspace/personal-workspace').then((m) => m.PersonalWorkspace),

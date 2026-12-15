@@ -1,0 +1,179 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, DestroyRef, DOCUMENT, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { finalize, Subscription } from 'rxjs';
+import { Session } from '../../core/auth/session';
+import { UnsavedChanges } from '../../core/guards/unsaved-changes';
+import { NoteService } from '../../core/services/note-service';
+import type { Note, NoteDraft, NotePage } from '../../model/note.model';
+
+const emptyDraft: NoteDraft = { title: '', body: '' };
+
+@Component({
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, InputTextModule],
+  selector: 'app-notes',
+  styleUrl: './notes.css',
+  templateUrl: './notes.html',
+  host: { '(window:keydown)': 'handleSaveShortcut($event)' },
+})
+export class Notes {
+  private readonly service = inject(NoteService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly unsavedChanges = inject(UnsavedChanges);
+  private readonly window = inject(DOCUMENT).defaultView;
+  private listRequest?: Subscription;
+  private editorRequest?: Subscription;
+  protected readonly signedIn = inject(Session).signedIn;
+  protected readonly page = signal<NotePage | null>(null);
+  protected readonly editorOpen = signal(false);
+  protected readonly noteId = signal<number | null>(null);
+  protected readonly listing = signal(false);
+  protected readonly opening = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly listError = signal('');
+  protected readonly editorError = signal('');
+  protected readonly form = inject(FormBuilder).nonNullable.group({
+    title: ['', Validators.required],
+    body: [''],
+  });
+  private readonly savedDraft = signal(emptyDraft);
+  private readonly draft = toSignal(this.form.valueChanges, { initialValue: emptyDraft });
+  protected readonly hasUnsavedChanges = computed(() => {
+    if (!this.signedIn() || !this.editorOpen()) return false;
+
+    const saved = this.savedDraft();
+    const draft = this.draft();
+    return draft.title !== saved.title || draft.body !== saved.body;
+  });
+
+  // Load private data only after the session is confirmed.
+  constructor() {
+    this.destroyRef.onDestroy(this.unsavedChanges.watch(this.hasUnsavedChanges));
+    effect(onCleanup => {
+      if (!this.hasUnsavedChanges() || !this.window) return;
+
+      const warn = (event: BeforeUnloadEvent) => {
+        event.preventDefault();
+        event.returnValue = true;
+      };
+      this.window.addEventListener('beforeunload', warn);
+      onCleanup(() => this.window?.removeEventListener('beforeunload', warn));
+    });
+
+    effect(() => {
+      if (this.signedIn()) {
+        this.loadPage(1);
+        return;
+      }
+      this.listRequest?.unsubscribe();
+      this.editorRequest?.unsubscribe();
+      this.page.set(null);
+      this.resetEditor();
+    });
+  }
+
+  // Replace the list with the requested page.
+  protected loadPage(page: number): void {
+    this.listRequest?.unsubscribe();
+    this.listError.set('');
+    this.listing.set(true);
+    this.listRequest = this.service.list(page).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.listing.set(false)),
+    ).subscribe({
+      next: result => this.page.set(result),
+      error: () => this.listError.set('Could not load notes. Try again.'),
+    });
+  }
+
+  // Start a new draft.
+  protected newNote(): void {
+    if (this.saving() || !this.unsavedChanges.confirmDiscard()) return;
+    this.startDraft();
+  }
+
+  // Reset the editor after the current draft may be discarded.
+  private startDraft(): void {
+    this.editorRequest?.unsubscribe();
+    this.noteId.set(null);
+    this.editorError.set('');
+    this.loadDraft(emptyDraft);
+    this.editorOpen.set(true);
+  }
+
+  // Open a saved note and discard stale network responses on selection changes.
+  protected openNote(id: number): void {
+    if (this.saving() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
+    this.startDraft();
+    this.opening.set(true);
+    this.editorRequest = this.service.open(id).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.opening.set(false)),
+    ).subscribe({
+      next: ({ data }) => this.loadDraft(data),
+      error: () => {
+          this.resetEditor();
+        this.listError.set('Could not open this note.');
+      },
+    });
+  }
+
+  // Return to the list and clear the editor.
+  protected closeEditor(): void {
+    if (this.saving() || !this.unsavedChanges.confirmDiscard()) return;
+    this.resetEditor();
+  }
+
+  // Clear the editor when leaving it or losing access to the session.
+  private resetEditor(): void {
+    this.editorRequest?.unsubscribe();
+    this.editorOpen.set(false);
+    this.noteId.set(null);
+    this.editorError.set('');
+    this.loadDraft(emptyDraft);
+  }
+
+  // Share the form's Save action with the keyboard shortcut.
+  protected handleSaveShortcut(event: KeyboardEvent): void {
+    if (!this.signedIn() || !this.editorOpen() || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
+
+    event.preventDefault();
+    this.save();
+  }
+
+  // Save the draft and refresh the newest notes.
+  protected save(): void {
+    if (this.saving() || this.opening() || !this.editorOpen()) return;
+
+    const draft = this.form.getRawValue();
+    this.editorError.set('');
+    if (!draft.title.trim()) {
+      this.editorError.set('Enter a title.');
+      return;
+    }
+
+    this.saving.set(true);
+    this.editorRequest = this.service.save(this.noteId(), draft).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.saving.set(false)),
+    ).subscribe({
+      next: ({ data }) => {
+        this.loadDraft(data);
+        this.loadPage(1);
+      },
+      error: () => this.editorError.set('Could not save the note. Try again.'),
+    });
+  }
+
+  // Replace editor values with the current server version.
+  private loadDraft(note: Note | NoteDraft): void {
+    const draft = { title: note.title, body: note.body };
+    this.noteId.set('id' in note ? note.id : null);
+    this.savedDraft.set(draft);
+    this.form.reset(draft);
+  }
+}

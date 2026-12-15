@@ -1,0 +1,28 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import type { Note, NoteDraft, NotePage } from '../../model/note.model';
+
+@Injectable({ providedIn: 'root' })
+export class NoteService {
+  private readonly http = inject(HttpClient);
+  private readonly url = '/api/v1/workspaces/personal/notes';
+  private readonly headers = { Accept: 'application/json' };
+
+  // Fetch one page of note summaries.
+  list(page: number) {
+    return this.http.get<NotePage>(this.url, { headers: this.headers, params: { page } });
+  }
+
+  // Fetch the full note for the editor.
+  open(id: number) {
+    return this.http.get<{ data: Note }>(`${this.url}/${id}`, { headers: this.headers });
+  }
+
+  // Persist a new note or update the currently open note.
+  save(id: number | null, draft: NoteDraft) {
+    const options = { headers: this.headers };
+    return id === null
+      ? this.http.post<{ data: Note }>(this.url, draft, options)
+      : this.http.patch<{ data: Note }>(`${this.url}/${id}`, draft, options);
+  }
+}
