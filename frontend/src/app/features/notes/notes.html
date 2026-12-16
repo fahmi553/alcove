@@ -14,7 +14,13 @@
         [class.hidden]="editorOpen()">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--alcove-border)] px-3 py-3">
           <h3 class="text-sm font-semibold">{{ inTrash() ? 'Trash' : 'All notes' }}</h3>
-          @if (!inTrash()) {
+          @if (inTrash()) {
+            <button pButton type="button" [text]="true" severity="secondary" class="min-h-11"
+              [disabled]="changingNotes()" (click)="switchList()">
+              <i class="pi pi-arrow-left" aria-hidden="true"></i>
+              Back to notes
+            </button>
+          } @else {
             <button pButton type="button" [disabled]="saving() || pinning() || changingNotes()" (click)="newNote()">New note</button>
           }
         </div>
@@ -90,10 +96,18 @@
             @for (note of current.data; track note.id) {
               <li class="relative">
                 @if (inTrash()) {
-                  <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                    <span class="min-w-0 wrap-anywhere text-sm font-semibold">{{ note.title }}</span>
-                    <button type="button" class="py-2 text-sm underline" [attr.aria-label]="'Restore ' + note.title"
-                      [disabled]="changingNotes()" (click)="restoreNote(note.id)">Restore</button>
+                  <div class="flex items-center justify-between gap-3 rounded-lg border border-[var(--alcove-border)] px-3 py-2">
+                    <div class="min-w-0">
+                      <p class="wrap-anywhere text-sm font-semibold">{{ note.title }}</p>
+                      @if (note.deleted_at) {
+                        <p class="mt-1 text-xs text-[var(--alcove-muted)]">Trashed {{ note.deleted_at | date:'mediumDate' }}</p>
+                      }
+                    </div>
+                    <button pButton type="button" [outlined]="true" class="min-h-11 shrink-0"
+                      [attr.aria-label]="'Restore ' + note.title" [disabled]="changingNotes()" (click)="restoreNote(note.id)">
+                      <i class="pi pi-undo" aria-hidden="true"></i>
+                      Restore
+                    </button>
                   </div>
                 } @else {
                   <button type="button" class="note-option w-full rounded-lg border border-transparent py-3 ps-3 pe-14 text-left"
@@ -136,13 +150,15 @@
             </nav>
           }
         }
-        <div class="mt-auto border-t border-[var(--alcove-border)] p-2">
-          <button pButton type="button" [text]="true" [disabled]="saving() || pinning() || changingNotes()"
-            (click)="switchList()">
-            <i [class]="inTrash() ? 'pi pi-arrow-left' : 'pi pi-trash'" aria-hidden="true"></i>
-            {{ inTrash() ? 'Back to all notes' : 'Trash' }}
-          </button>
-        </div>
+        @if (!inTrash()) {
+          <div class="mt-auto border-t border-[var(--alcove-border)] p-2">
+            <button pButton type="button" [text]="true" [disabled]="saving() || pinning() || changingNotes()"
+              (click)="switchList()">
+              <i class="pi pi-trash" aria-hidden="true"></i>
+              Trash
+            </button>
+          </div>
+        }
       </div>
 
       <!-- Note Editor -->
