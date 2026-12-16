@@ -9,6 +9,9 @@
     @if (error()) {
       <p class="mb-4 text-sm text-[var(--alcove-error)]" role="alert">{{ error() }}</p>
     }
+    @if (feedback()) {
+      <p class="mb-4 text-sm" role="status">{{ feedback() }}</p>
+    }
 
     @if (loaded()) {
       <!-- Quick Add -->
@@ -91,6 +94,18 @@
                 }
               </select>
             </fieldset>
+            <fieldset class="flex flex-wrap items-center gap-2" [disabled]="busy()">
+              <label for="task-repeat" class="text-sm">Repeat</label>
+              <select id="task-repeat" class="rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-2 py-2 text-sm"
+                [formControl]="editRepeat" [attr.aria-describedby]="editRepeat.value === 'weekly_fixed' ? 'task-repeat-hint' : null">
+                <option value="">Does not repeat</option>
+                <option value="weekly_fixed">Weekly on the due date’s weekday</option>
+                <option value="weekly_after_completion">One week after completion</option>
+              </select>
+              @if (editRepeat.value === 'weekly_fixed') {
+                <p id="task-repeat-hint" class="w-full text-sm text-[var(--alcove-muted)]">Set a due date to choose the weekday.</p>
+              }
+            </fieldset>
             <fieldset class="grid w-full gap-2 rounded-lg border border-[var(--alcove-border)] p-3" [disabled]="busy()">
               <legend class="px-1 text-sm font-semibold">Source note</legend>
               @if (selectedSource(); as source) {
@@ -150,6 +165,12 @@
                 [class.text-[var(--alcove-muted)]]="task.completed || date >= today()">
                 {{ !task.completed && date < today() ? 'Overdue' : 'Due' }} ·
                 <time [attr.datetime]="date">{{ date | date:'mediumDate' }}</time>
+              </p>
+            }
+            @if (task.repeat_mode) {
+              <p class="mt-1 text-xs text-[var(--alcove-muted)]">
+                <i class="pi pi-refresh" aria-hidden="true"></i>
+                {{ task.repeat_mode === 'weekly_fixed' ? 'Repeats weekly' : 'Repeats one week after completion' }}
               </p>
             }
             @if (task.source_note_id; as noteId) {

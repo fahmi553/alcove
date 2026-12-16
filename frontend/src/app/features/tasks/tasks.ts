@@ -10,7 +10,7 @@ import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
-import { taskPriorities, type Task, type TaskPriority } from '../../model/task.model';
+import { taskPriorities, type Task, type TaskPriority, type TaskRepeat } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 
 @Component({
@@ -34,6 +34,7 @@ export class Tasks {
   protected readonly editDueDate = new FormControl('', { nonNullable: true });
   protected readonly priorities = taskPriorities;
   protected readonly editPriority = new FormControl<TaskPriority>('medium', { nonNullable: true });
+  protected readonly editRepeat = new FormControl<TaskRepeat | ''>('', { nonNullable: true });
   protected readonly noteSearch = new FormControl('', { nonNullable: true });
   protected readonly selectedSource = signal<Pick<NoteSummary, 'id' | 'title'> | null>(null);
   protected readonly noteChoices = signal<NotePage | null>(null);
@@ -43,6 +44,7 @@ export class Tasks {
   protected readonly busy = signal(false);
   protected readonly loaded = signal(false);
   protected readonly error = signal('');
+  protected readonly feedback = signal('');
   protected readonly views = ['All', 'Today', 'Upcoming'] as const;
   protected readonly view = signal<(typeof this.views)[number]>('All');
   // Refresh at local midnight so an open Tasks page follows the calendar day.
@@ -78,6 +80,7 @@ export class Tasks {
         this.loaded.set(false);
         this.view.set('All');
         this.error.set('');
+        this.feedback.set('');
         this.newTitle.reset();
         this.cancelEdit();
       }
@@ -105,6 +108,7 @@ export class Tasks {
     this.editTitle.setValue(task.title);
     this.editDueDate.setValue(task.due_date ?? '');
     this.editPriority.setValue(task.priority);
+    this.editRepeat.setValue(task.repeat_mode ?? '');
     this.selectedSource.set(task.source_note_id === null ? null : {
       id: task.source_note_id,
       title: task.source_note_title ?? 'Linked note',
@@ -120,6 +124,7 @@ export class Tasks {
     this.editTitle.reset();
     this.editDueDate.reset();
     this.editPriority.reset();
+    this.editRepeat.reset();
     this.sourceNotesRequest?.unsubscribe();
     this.selectedSource.set(null);
     this.noteChoices.set(null);
@@ -150,10 +155,17 @@ export class Tasks {
 
     const task = this.tasks().find(item => item.id === id);
     const sourceNoteId = this.selectedSource()?.id ?? null;
+    const repeatMode = this.editRepeat.value || null;
+    if (repeatMode === 'weekly_fixed' && !this.editDueDate.value) {
+      this.error.set('Set a due date for a fixed weekly repeat.');
+      return;
+    }
+
     const changes = {
       title,
       due_date: this.editDueDate.value || null,
       ...(task?.priority !== this.editPriority.value ? { priority: this.editPriority.value } : {}),
+      ...(task?.repeat_mode !== repeatMode ? { repeat_mode: repeatMode } : {}),
       ...(task?.source_note_id !== sourceNoteId ? { source_note_id: sourceNoteId } : {}),
     };
     this.run(this.service.update(id, changes), ({ data }) => {
@@ -163,8 +175,17 @@ export class Tasks {
   }
 
   protected toggle(task: Task): void {
-    this.run(this.service.update(task.id, { completed: !task.completed }), ({ data }) => {
-      this.replace(data);
+    const changes = {
+      completed: !task.completed,
+      ...(!task.completed && task.repeat_mode ? { completed_on: this.today() } : {}),
+    };
+    this.run(this.service.update(task.id, changes), ({ data, repeat }) => {
+      this.tasks.update(tasks => {
+        const updated = tasks.filter(item => item.id !== repeat?.removed_id)
+          .map(item => item.id === data.id ? data : item);
+        return repeat?.next ? [...updated, repeat.next] : updated;
+      });
+      if (repeat?.kept_next) this.feedback.set('The next occurrence was kept because it was already edited or completed.');
     }, 'Could not change the task status. Try again.');
   }
 
@@ -193,6 +214,7 @@ export class Tasks {
     if (this.busy() || !this.signedIn()) return;
 
     this.error.set('');
+    this.feedback.set('');
     this.busy.set(true);
     request.pipe(
       takeUntilDestroyed(this.destroyRef),

@@ -17,8 +17,45 @@ describe('Personal tasks', () => {
     TestBed.configureTestingModule({ providers: [{ provide: NoteService, useValue: { list: listNotes } }] });
   });
 
+  it('adds the next occurrence on completion and removes it on reopen', async () => {
+    const task: Task = {
+      id: 1, title: 'Take out the bins', completed: false, due_date: '2026-12-21',
+      source_note_id: null, priority: 'medium', repeat_mode: 'weekly_fixed',
+    };
+    const next = { ...task, id: 2, due_date: '2026-12-28' };
+    const update = vi.fn((_id: number, changes: { completed: boolean; completed_on?: string }) => of(changes.completed
+      ? { data: { ...task, completed: true }, repeat: { next } }
+      : { data: task, repeat: { removed_id: next.id } }));
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [
+        provideRouter([]),
+        { provide: TaskService, useValue: { list: () => of({ data: [task] }), update } },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    page.querySelector<HTMLButtonElement>('[aria-label="Complete Take out the bins"]')!.click();
+    await fixture.whenStable();
+    expect(update).toHaveBeenCalledWith(1, {
+      completed: true,
+      completed_on: formatDate(new Date(), 'yyyy-MM-dd', 'en-US'),
+    });
+    expect(page.querySelector('[aria-labelledby="open-tasks"] time')?.getAttribute('datetime')).toBe(next.due_date);
+    expect(page.querySelector('[aria-labelledby="completed-tasks"] time')?.getAttribute('datetime')).toBe(task.due_date);
+
+    page.querySelector<HTMLButtonElement>('[aria-label="Reopen Take out the bins"]')!.click();
+    await fixture.whenStable();
+    expect(page.querySelectorAll('[aria-labelledby="open-tasks"] time')).toHaveLength(1);
+    expect(page.querySelector('[aria-labelledby="open-tasks"] time')?.getAttribute('datetime')).toBe(task.due_date);
+    expect(page.querySelector('[aria-labelledby="completed-tasks"] time')).toBeNull();
+  });
+
   it('links and clears a source note while editing an existing task', async () => {
-    let task: Task = { id: 1, title: 'Renew passport', completed: false, priority: 'medium', due_date: null, source_note_id: null };
+    let task: Task = { id: 1, title: 'Renew passport', completed: false, priority: 'medium', repeat_mode: null, due_date: null, source_note_id: null };
     const update = vi.fn((_id: number, changes: Partial<Task>) => {
       task = { ...task, ...changes, source_note_title: changes.source_note_id ? 'Trip plans' : null };
       return of({ data: task });
@@ -64,12 +101,12 @@ describe('Personal tasks', () => {
       return formatDate(date, 'yyyy-MM-dd', 'en-US');
     };
     const tasks: Task[] = [
-      { id: 1, title: 'Later task', due_date: localDate(3), completed: false, priority: 'medium', source_note_id: 7 },
-      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false, priority: 'medium', source_note_id: null },
-      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false, priority: 'medium', source_note_id: null },
-      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false, priority: 'medium', source_note_id: null },
-      { id: 5, title: 'Undated task', due_date: null, completed: false, priority: 'medium', source_note_id: null },
-      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true, priority: 'medium', source_note_id: null },
+      { id: 1, title: 'Later task', due_date: localDate(3), completed: false, priority: 'medium', repeat_mode: null, source_note_id: 7 },
+      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false, priority: 'medium', repeat_mode: null, source_note_id: null },
+      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false, priority: 'medium', repeat_mode: null, source_note_id: null },
+      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false, priority: 'medium', repeat_mode: null, source_note_id: null },
+      { id: 5, title: 'Undated task', due_date: null, completed: false, priority: 'medium', repeat_mode: null, source_note_id: null },
+      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true, priority: 'medium', repeat_mode: null, source_note_id: null },
     ];
     TestBed.configureTestingModule({
       imports: [Tasks],
@@ -104,7 +141,7 @@ describe('Personal tasks', () => {
   });
 
   it('adds, schedules, completes, reopens, and deletes a task', async () => {
-    let entry: Task = { id: 1, title: 'Renew passport', completed: false, priority: 'medium', due_date: null, source_note_id: null };
+    let entry: Task = { id: 1, title: 'Renew passport', completed: false, priority: 'medium', repeat_mode: null, due_date: null, source_note_id: null };
     const create = vi.fn(() => of({ data: entry }));
     const update = vi.fn((_id: number, changes: Partial<Task>) => {
       entry = { ...entry, ...changes };

@@ -13,6 +13,57 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_fixed_weekly_tasks_skip_missed_dates_and_undo_an_untouched_repeat(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $note = $workspace->notes()->create(['title' => 'Household', 'body' => '']);
+        $task = $workspace->tasks()->create([
+            'title' => 'Take out the bins',
+            'due_date' => '2026-12-07',
+            'repeat_mode' => 'weekly_fixed',
+            'priority' => 'high',
+            'source_note_id' => $note->id,
+        ]);
+        $path = self::TASKS.'/'.$task->id;
+        $this->actingAs($owner, 'web');
+
+        $this->patchJson($path, ['completed' => true])->assertUnprocessable();
+        $this->assertFalse($task->refresh()->completed);
+        $finish = ['completed' => true, 'completed_on' => '2026-12-23'];
+        $next = $this->patchJson($path, $finish)->assertOk()
+            ->assertJsonPath('repeat.next.due_date', '2026-12-28')
+            ->assertJsonPath('repeat.next.priority', 'high')
+            ->assertJsonPath('repeat.next.source_note_id', $note->id)
+            ->json('repeat.next.id');
+        $this->patchJson($path, $finish)->assertOk();
+        $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
+        $this->patchJson($path, ['completed' => false])->assertJsonPath('repeat.removed_id', $next);
+        $this->assertDatabaseMissing('tasks', ['id' => $next]);
+        $this->patchJson($path, $finish)->assertJsonPath('repeat.next.due_date', '2026-12-28');
+        $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
+    }
+
+    public function test_completion_based_repeat_preserves_an_edited_successor_when_reopened(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $task = $workspace->tasks()->create(['title' => 'Water plants']);
+        $path = self::TASKS.'/'.$task->id;
+        $this->actingAs($owner, 'web');
+
+        $this->patchJson($path, ['repeat_mode' => 'weekly_fixed'])->assertUnprocessable();
+        $this->patchJson($path, ['repeat_mode' => 'weekly_after_completion'])->assertOk();
+        $finish = ['completed' => true, 'completed_on' => '2026-12-23'];
+        $next = $this->patchJson($path, $finish)
+            ->assertJsonPath('repeat.next.due_date', '2026-12-30')->json('repeat.next.id');
+        $this->patchJson(self::TASKS.'/'.$next, ['title' => 'Water balcony plants'])->assertOk();
+        $this->patchJson($path, ['completed' => false])->assertJsonPath('repeat.kept_next', true);
+        $this->patchJson($path, $finish)->assertOk();
+        $this->assertDatabaseHas('tasks', ['id' => $next, 'title' => 'Water balcony plants']);
+        $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
+    }
+
     public function test_tasks_default_to_medium_priority_and_accept_only_supported_priorities(): void
     {
         $owner = User::factory()->create();

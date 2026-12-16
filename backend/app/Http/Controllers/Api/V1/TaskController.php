@@ -5,10 +5,14 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Requests\TaskRequest;
 use App\Http\Resources\TaskResource;
 use App\Models\Workspace;
+use App\Models\Task;
+use App\Services\TaskRecurrence;
+use Illuminate\Support\Arr;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TaskController
 {
@@ -32,20 +36,35 @@ class TaskController
         return new TaskResource($task->load('sourceNote:id,title'));
     }
 
-    // Look up tasks through the workspace relation to enforce ownership.
-    public function update(TaskRequest $request, string $task): TaskResource
+    // Update the task and its next occurrence in the same transaction.
+    public function update(TaskRequest $request, string $task, TaskRecurrence $recurrence): TaskResource
     {
         $workspace = Workspace::personalFor($request->user());
         $attributes = $request->validated();
-        $record = DB::transaction(function () use ($workspace, $attributes, $task) {
+        [$record, $repeat] = DB::transaction(function () use ($workspace, $attributes, $task, $recurrence) {
             $this->checkSourceNote($workspace, $attributes['source_note_id'] ?? null);
             $record = $workspace->tasks()->lockForUpdate()->findOrFail($task);
-            $record->update($attributes);
+            $record->fill(Arr::except($attributes, ['completed_on']));
+            if ($record->repeat_mode === Task::WEEKLY_FIXED && $record->due_date === null) {
+                throw ValidationException::withMessages(['due_date' => 'Set a due date for a fixed weekly repeat.']);
+            }
+            $changedCompletion = $record->isDirty('completed');
+            if ($record->repeat_from_task_id !== null && $record->isDirty()) {
+                $record->repeat_touched = true;
+            }
+            $record->save();
 
-            return $record;
+            return [
+                $record,
+                $changedCompletion ? $recurrence->transition($workspace, $record, $attributes['completed_on'] ?? null) : [],
+            ];
         });
 
-        return new TaskResource($record->load('sourceNote:id,title'));
+        if (isset($repeat['next'])) {
+            $repeat['next'] = new TaskResource($repeat['next']->load('sourceNote:id,title'));
+        }
+
+        return (new TaskResource($record->load('sourceNote:id,title')))->additional(['repeat' => (object) $repeat]);
     }
 
     public function destroy(Request $request, string $task): Response

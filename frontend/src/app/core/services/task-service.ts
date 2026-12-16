@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Task } from '../../model/task.model';
+import type { Task, TaskUpdateResponse } from '../../model/task.model';
 
 @Injectable({ providedIn: 'root' })
 export class TaskService {
@@ -17,8 +17,12 @@ export class TaskService {
     return this.http.post<{ data: Task }>(this.url, task, this.options);
   }
 
-  update(id: number, changes: Partial<Pick<Task, 'title' | 'completed' | 'due_date' | 'source_note_id' | 'priority'>>) {
-    return this.http.patch<{ data: Task }>(`${this.url}/${id}`, changes, this.options);
+  update(
+    id: number,
+    changes: Partial<Pick<Task, 'title' | 'completed' | 'due_date' | 'source_note_id' | 'priority' | 'repeat_mode'>>
+      & { completed_on?: string },
+  ) {
+    return this.http.patch<TaskUpdateResponse>(`${this.url}/${id}`, changes, this.options);
   }
 
   delete(id: number) {

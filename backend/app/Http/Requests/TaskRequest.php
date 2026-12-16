@@ -17,6 +17,10 @@ class TaskRequest extends FormRequest
             'due_date' => $this->isMethod('PATCH') ? ['sometimes', 'nullable', 'date_format:Y-m-d'] : ['prohibited'],
             'source_note_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'priority' => ['sometimes', 'required', 'string', Rule::in(Task::PRIORITIES)],
+            'repeat_mode' => $this->isMethod('PATCH')
+                ? ['sometimes', 'nullable', Rule::in([Task::WEEKLY_FIXED, Task::WEEKLY_AFTER_COMPLETION])]
+                : ['missing'],
+            'completed_on' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'date_format:Y-m-d'] : ['missing'],
         ];
     }
 }
