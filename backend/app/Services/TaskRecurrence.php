@@ -48,6 +48,11 @@ class TaskRecurrence
         $next->repeat_from_task_id = $task->id;
         $next->save();
 
+        // Carry over the checklist in order with every step open.
+        $next->steps()->createMany($task->steps()->pluck('title')->map(
+            fn (string $title) => ['title' => $title, 'completed' => false],
+        )->all());
+
         return ['next' => $next];
     }
 }

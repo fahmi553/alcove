@@ -55,16 +55,28 @@ class PersonalTasksApiTest extends TestCase
 
         $this->patchJson($path, ['completed' => true])->assertUnprocessable();
         $this->assertFalse($task->refresh()->completed);
+        $task->steps()->createMany([
+            ['title' => 'Empty the indoor bins', 'completed' => true],
+            ['title' => 'Put the bins out'],
+        ]);
         $finish = ['completed' => true, 'completed_on' => '2026-12-23'];
         $next = $this->patchJson($path, $finish)->assertOk()
             ->assertJsonPath('repeat.next.due_date', '2026-12-28')
             ->assertJsonPath('repeat.next.priority', 'high')
             ->assertJsonPath('repeat.next.source_note_id', $note->id)
+            ->assertJsonPath('data.steps.0.completed', true)
+            ->assertJsonPath('data.steps.1.completed', false)
+            ->assertJsonCount(2, 'repeat.next.steps')
+            ->assertJsonPath('repeat.next.steps.0.title', 'Empty the indoor bins')
+            ->assertJsonPath('repeat.next.steps.0.completed', false)
+            ->assertJsonPath('repeat.next.steps.1.title', 'Put the bins out')
+            ->assertJsonPath('repeat.next.steps.1.completed', false)
             ->json('repeat.next.id');
         $this->patchJson($path, $finish)->assertOk();
         $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
         $this->patchJson($path, ['completed' => false])->assertJsonPath('repeat.removed_id', $next);
         $this->assertDatabaseMissing('tasks', ['id' => $next]);
+        $this->assertDatabaseMissing('task_steps', ['task_id' => $next]);
         $replacement = $this->patchJson($path, $finish)
             ->assertJsonPath('repeat.next.due_date', '2026-12-28')->json('repeat.next.id');
         $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
@@ -83,9 +95,13 @@ class PersonalTasksApiTest extends TestCase
 
         $this->patchJson($path, ['repeat_mode' => 'weekly_fixed'])->assertUnprocessable();
         $this->patchJson($path, ['repeat_mode' => 'weekly_after_completion'])->assertOk();
+        $task->steps()->create(['title' => 'Check the soil', 'completed' => true]);
         $finish = ['completed' => true, 'completed_on' => '2026-12-23'];
         $next = $this->patchJson($path, $finish)
-            ->assertJsonPath('repeat.next.due_date', '2026-12-30')->json('repeat.next.id');
+            ->assertJsonPath('repeat.next.due_date', '2026-12-30')
+            ->assertJsonPath('repeat.next.steps.0.title', 'Check the soil')
+            ->assertJsonPath('repeat.next.steps.0.completed', false)
+            ->json('repeat.next.id');
         $this->patchJson(self::TASKS.'/'.$next, ['title' => 'Water balcony plants'])->assertOk();
         $this->patchJson($path, ['completed' => false])->assertJsonPath('repeat.kept_next', true);
         $this->patchJson($path, $finish)->assertOk();
