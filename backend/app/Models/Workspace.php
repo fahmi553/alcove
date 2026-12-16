@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name', 'type', 'owner_id'])]
@@ -16,10 +18,33 @@ class Workspace extends Model
         return self::query()->where('owner_id', $owner->id)->where('type', 'personal')->firstOrFail();
     }
 
-    // Shared workspaces are accessible to their owner until memberships are added.
+    // Owner-only actions use this scope.
     public function scopeOwnedShared(Builder $query, User $owner): Builder
     {
         return $query->where('owner_id', $owner->id)->where('type', 'shared');
+    }
+
+    // A pending invitation does not grant workspace access.
+    public function scopeAccessibleShared(Builder $query, User $user): Builder
+    {
+        return $query->where('type', 'shared')->where(fn (Builder $workspaces) => $workspaces
+            ->where('owner_id', $user->id)
+            ->orWhereHas('members', fn (Builder $members) => $members->whereKey($user->id)));
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function members(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'workspace_members');
+    }
+
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(WorkspaceInvitation::class);
     }
 
     // Notes stored in this workspace.

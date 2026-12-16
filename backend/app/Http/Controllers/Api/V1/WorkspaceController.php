@@ -19,12 +19,13 @@ class WorkspaceController
 
     public function shared(Request $request): AnonymousResourceCollection
     {
-        return WorkspaceResource::collection(Workspace::ownedShared($request->user())->orderBy('name')->orderBy('id')->get());
+        return WorkspaceResource::collection(Workspace::accessibleShared($request->user())->orderBy('name')->orderBy('id')->get());
     }
 
     public function showShared(Request $request, string $workspace): WorkspaceResource
     {
-        return new WorkspaceResource(Workspace::ownedShared($request->user())->findOrFail($workspace));
+        return new WorkspaceResource(Workspace::accessibleShared($request->user())
+            ->with(['owner:id,name', 'members:id,name'])->findOrFail($workspace));
     }
 
     // The authenticated creator owns the workspace.

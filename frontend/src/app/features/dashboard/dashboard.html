@@ -1,6 +1,27 @@
 @if (personal.signedIn()) {
   <section class="w-full px-4 py-6 sm:px-8 sm:py-8" aria-labelledby="dashboard-title">
     <h2 id="dashboard-title" class="mb-8 text-2xl font-semibold tracking-tight sm:text-3xl">Dashboard</h2>
+    @if (invitations().length || invitationError()) {
+      <section class="mb-6" aria-labelledby="invitations-title">
+        <h3 id="invitations-title" class="mb-3 text-base font-semibold">Workspace invitations</h3>
+        @if (invitationError()) {
+          <p class="mb-2 text-sm text-[var(--alcove-error)]" role="alert">{{ invitationError() }}</p>
+        }
+        @for (invitation of invitations(); track invitation.id) {
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4">
+            <p class="min-w-0 wrap-anywhere font-medium">{{ invitation.workspace_name }}</p>
+            <div class="flex gap-2">
+              <button pButton type="button" [outlined]="true" [disabled]="responding() !== null"
+                [attr.aria-label]="'Decline invitation to ' + invitation.workspace_name"
+                (click)="respond(invitation.id, 'decline')">Decline</button>
+              <button pButton type="button" [disabled]="responding() !== null"
+                [attr.aria-label]="'Accept invitation to ' + invitation.workspace_name"
+                (click)="respond(invitation.id, 'accept')">Accept</button>
+            </div>
+          </div>
+        }
+      </section>
+    }
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h3 class="text-base font-semibold">Workspaces</h3>
       @if (!creating()) {

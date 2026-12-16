@@ -14,7 +14,11 @@ class WorkspaceResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'type' => $this->type,
-            'role' => $this->when($this->type === 'shared', 'owner'),
+            'role' => $this->when($this->type === 'shared', fn () => $this->owner_id === $request->user()->id ? 'owner' : 'member'),
+            'members' => $this->whenLoaded('members', fn () => [
+                ['id' => $this->owner->id, 'name' => $this->owner->name, 'role' => 'owner'],
+                ...$this->members->map(fn ($member) => ['id' => $member->id, 'name' => $member->name, 'role' => 'member'])->all(),
+            ]),
         ];
     }
 }
