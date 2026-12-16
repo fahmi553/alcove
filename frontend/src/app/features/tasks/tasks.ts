@@ -5,6 +5,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import type { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { defer, finalize, map, repeat, timer, type Observable, type Subscription } from 'rxjs';
@@ -14,6 +15,9 @@ import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
 import { taskPriorities, type Task, type TaskBoardStatus, type TaskPriority, type TaskRepeat, type TaskStep } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
+import { Dropdown } from '../../shared/dropdown/dropdown';
+
+type TaskSort = 'date' | 'priority';
 
 const boardColumns = [
   { status: 'todo', label: 'To do' },
@@ -23,7 +27,7 @@ const boardColumns = [
 
 @Component({
   selector: 'app-tasks',
-  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, TitleCasePipe, ButtonModule, InputTextModule, MenuModule],
+  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, TitleCasePipe, ButtonModule, DialogModule, InputTextModule, MenuModule, Dropdown],
   templateUrl: './tasks.html',
 })
 export class Tasks {
@@ -35,7 +39,23 @@ export class Tasks {
   private sourceNotesRequest?: Subscription;
   private sourceNoteQuery = '';
   protected readonly signedIn = inject(Session).signedIn;
-  protected readonly openTasks = computed(() => this.tasks().filter(task => !task.completed));
+  protected readonly sortControl = new FormControl<TaskSort>('date', { nonNullable: true });
+  private readonly sort = toSignal(this.sortControl.valueChanges, { initialValue: this.sortControl.value });
+  protected readonly sortOptions = [
+    { label: 'Due date', value: 'date' as const },
+    { label: 'Priority', value: 'priority' as const },
+  ];
+  private readonly sortedTasks = computed(() => {
+    const sort = this.sort();
+    return [...this.tasks()].sort((first, second) => {
+      const byDate = first.due_date === second.due_date ? 0
+        : first.due_date === null ? 1 : second.due_date === null ? -1
+          : first.due_date.localeCompare(second.due_date);
+      const byPriority = taskPriorities.indexOf(first.priority) - taskPriorities.indexOf(second.priority);
+      return sort === 'date' ? byDate || byPriority : byPriority || byDate;
+    });
+  });
+  protected readonly openTasks = computed(() => this.sortedTasks().filter(task => !task.completed));
   protected readonly completedTasks = computed(() => this.tasks().filter(task => task.completed));
   protected readonly completedSteps = computed(() => new Map(
     this.tasks().map(task => [task.id, task.steps.filter(step => step.completed).length]),
@@ -43,15 +63,31 @@ export class Tasks {
   protected readonly newTitle = new FormControl('', { nonNullable: true });
   protected readonly editTitle = new FormControl('', { nonNullable: true });
   protected readonly editDueDate = new FormControl('', { nonNullable: true });
-  protected readonly priorities = taskPriorities;
+  protected readonly priorities = taskPriorities.map(value => ({
+    value,
+    label: value.charAt(0).toUpperCase() + value.slice(1),
+  }));
   protected readonly editPriority = new FormControl<TaskPriority>('medium', { nonNullable: true });
   protected readonly editRepeat = new FormControl<TaskRepeat | ''>('', { nonNullable: true });
+  protected readonly repeatOptions = [
+    { label: 'Does not repeat', value: '' as const },
+    { label: 'Weekly on the due date’s weekday', value: 'weekly_fixed' as const },
+    { label: 'One week after completion', value: 'weekly_after_completion' as const },
+  ];
   protected readonly noteSearch = new FormControl('', { nonNullable: true });
   protected readonly selectedSource = signal<Pick<NoteSummary, 'id' | 'title'> | null>(null);
   protected readonly noteChoices = signal<NotePage | null>(null);
   protected readonly loadingNoteChoices = signal(false);
   protected readonly noteChoicesError = signal('');
   protected readonly editingId = signal<number | null>(null);
+  protected readonly creating = signal(false);
+  protected readonly detailsOpen = computed(() => this.creating() || this.editingId() !== null);
+  protected readonly editingTask = computed(() => this.tasks().find(task => task.id === this.editingId()));
+  protected readonly listActions = computed(() => new Map(this.tasks().map(task => [task.id, [{
+    label: 'Delete task',
+    icon: 'pi pi-trash',
+    command: () => this.remove(task),
+  }] satisfies MenuItem[]])));
   protected readonly busy = signal(false);
   protected readonly loaded = signal(false);
   protected readonly error = signal('');
@@ -59,7 +95,7 @@ export class Tasks {
   protected readonly views = ['All', 'Today', 'Upcoming', 'Board'] as const;
   protected readonly view = signal<(typeof this.views)[number]>('All');
   protected readonly board = computed(() => {
-    const tasks = this.tasks();
+    const tasks = this.sortedTasks();
     return boardColumns.map(column => ({
       ...column,
       cards: tasks.filter(task => this.boardStatus(task) === column.status).map(task => ({
@@ -91,8 +127,7 @@ export class Tasks {
   protected readonly upcomingTasks = computed(() => {
     const today = this.today();
     return this.openTasks()
-      .filter((task): task is Task & { due_date: string } => task.due_date !== null && task.due_date > today)
-      .sort((first, second) => first.due_date.localeCompare(second.due_date));
+      .filter(task => task.due_date !== null && task.due_date > today);
   });
 
   constructor() {
@@ -103,6 +138,7 @@ export class Tasks {
         this.tasks.set([]);
         this.loaded.set(false);
         this.view.set('All');
+        this.sortControl.reset();
         this.error.set('');
         this.feedback.set('');
         this.newTitle.reset();
@@ -129,6 +165,7 @@ export class Tasks {
   }
 
   protected startEdit(task: Task): void {
+    this.error.set('');
     this.editTitle.setValue(task.title);
     this.editDueDate.setValue(task.due_date ?? '');
     this.editPriority.setValue(task.priority);
@@ -140,10 +177,17 @@ export class Tasks {
     this.noteSearch.reset();
     this.noteChoices.set(null);
     this.editingId.set(task.id);
-    this.searchSourceNotes();
+  }
+
+  protected startCreate(): void {
+    this.error.set('');
+    this.editTitle.setValue(this.newTitle.value);
+    this.noteSearch.reset();
+    this.creating.set(true);
   }
 
   protected cancelEdit(): void {
+    this.creating.set(false);
     this.editingId.set(null);
     this.editTitle.reset();
     this.editDueDate.reset();
@@ -173,11 +217,11 @@ export class Tasks {
     });
   }
 
-  protected saveEdit(id: number): void {
+  protected saveDetails(): void {
     const title = this.editTitle.value.trim();
     if (!title) return;
 
-    const task = this.tasks().find(item => item.id === id);
+    const task = this.editingTask();
     const sourceNoteId = this.selectedSource()?.id ?? null;
     const repeatMode = this.editRepeat.value || null;
     if (repeatMode === 'weekly_fixed' && !this.editDueDate.value) {
@@ -185,14 +229,29 @@ export class Tasks {
       return;
     }
 
+    const dueDate = this.editDueDate.value || null;
+    if (this.creating()) {
+      this.run(this.service.create(title, sourceNoteId ?? undefined, {
+        due_date: dueDate,
+        priority: this.editPriority.value,
+        repeat_mode: repeatMode,
+      }), ({ data }) => {
+        this.tasks.update(tasks => [...tasks, data]);
+        this.newTitle.reset();
+        this.cancelEdit();
+      }, 'Could not add the task. Try again.');
+      return;
+    }
+    if (!task) return;
+
     const changes = {
       title,
-      due_date: this.editDueDate.value || null,
-      ...(task?.priority !== this.editPriority.value ? { priority: this.editPriority.value } : {}),
-      ...(task?.repeat_mode !== repeatMode ? { repeat_mode: repeatMode } : {}),
-      ...(task?.source_note_id !== sourceNoteId ? { source_note_id: sourceNoteId } : {}),
+      due_date: dueDate,
+      ...(task.priority !== this.editPriority.value ? { priority: this.editPriority.value } : {}),
+      ...(task.repeat_mode !== repeatMode ? { repeat_mode: repeatMode } : {}),
+      ...(task.source_note_id !== sourceNoteId ? { source_note_id: sourceNoteId } : {}),
     };
-    this.run(this.service.update(id, changes), ({ data }) => {
+    this.run(this.service.update(task.id, changes), ({ data }) => {
       this.replace(data);
       this.cancelEdit();
     }, 'Could not save the task. Try again.');

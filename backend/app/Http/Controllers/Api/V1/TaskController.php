@@ -30,7 +30,11 @@ class TaskController
         $attributes = $request->validated();
         $task = DB::transaction(function () use ($workspace, $attributes) {
             $this->checkSourceNote($workspace, $attributes['source_note_id'] ?? null);
-            return $workspace->tasks()->create($attributes);
+            $record = $workspace->tasks()->make($attributes);
+            $this->checkRepeatDate($record);
+            $record->save();
+
+            return $record;
         });
 
         return new TaskResource($task->load('sourceNote:id,title', 'steps'));
@@ -48,9 +52,7 @@ class TaskController
             if ($record->completed) {
                 $record->in_progress = false;
             }
-            if ($record->repeat_mode === Task::WEEKLY_FIXED && $record->due_date === null) {
-                throw ValidationException::withMessages(['due_date' => 'Set a due date for a fixed weekly repeat.']);
-            }
+            $this->checkRepeatDate($record);
             $changedCompletion = $record->isDirty('completed');
             if ($record->repeat_from_task_id !== null && $record->isDirty()) {
                 $record->repeat_touched = true;
@@ -82,6 +84,14 @@ class TaskController
     {
         if ($noteId !== null) {
             $workspace->notes()->sharedLock()->findOrFail($noteId);
+        }
+    }
+
+    // A fixed weekly repeat needs a date to establish its weekday.
+    private function checkRepeatDate(Task $task): void
+    {
+        if ($task->repeat_mode === Task::WEEKLY_FIXED && $task->due_date === null) {
+            throw ValidationException::withMessages(['due_date' => 'Set a due date for a fixed weekly repeat.']);
         }
     }
 }

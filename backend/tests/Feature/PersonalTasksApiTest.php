@@ -13,6 +13,28 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_task_details_can_be_set_on_creation(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $note = $workspace->notes()->create(['title' => 'Chores', 'body' => '']);
+        $this->actingAs($owner, 'web');
+
+        $this->postJson(self::TASKS, ['title' => 'Take out bins', 'repeat_mode' => 'weekly_fixed'])
+            ->assertUnprocessable()->assertJsonValidationErrors('due_date');
+        $this->postJson(self::TASKS, [
+            'title' => 'Take out bins',
+            'priority' => 'high',
+            'due_date' => '2026-12-21',
+            'repeat_mode' => 'weekly_fixed',
+            'source_note_id' => $note->id,
+        ])->assertCreated()
+            ->assertJsonPath('data.priority', 'high')
+            ->assertJsonPath('data.due_date', '2026-12-21')
+            ->assertJsonPath('data.repeat_mode', 'weekly_fixed')
+            ->assertJsonPath('data.source_note_id', $note->id);
+    }
+
     public function test_tasks_can_move_between_board_columns(): void
     {
         $owner = User::factory()->create();

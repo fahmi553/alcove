@@ -13,8 +13,81 @@ describe('Personal tasks', () => {
   const listNotes = vi.fn();
 
   beforeEach(() => {
+    // jsdom has no media query API for PrimeNG's overlays.
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
     listNotes.mockReset().mockReturnValue(of({ data: [], meta: { current_page: 1, last_page: 1 } }));
     TestBed.configureTestingModule({ providers: [{ provide: NoteService, useValue: { list: listNotes } }] });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sorts by due date by default and can switch to priority', async () => {
+    const task: Task = {
+      id: 1, title: 'Undated high', completed: false, in_progress: false, due_date: null,
+      source_note_id: null, priority: 'high', repeat_mode: null, steps: [],
+    };
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [
+        provideRouter([]),
+        { provide: TaskService, useValue: { list: () => of({ data: [
+          task,
+          { ...task, id: 2, title: 'Dated low', priority: 'low', due_date: '2026-12-21' },
+          { ...task, id: 3, title: 'Dated high', due_date: '2026-12-21' },
+        ] }) } },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const titles = () => Array.from(page.querySelectorAll('[aria-labelledby="open-tasks"] button[aria-haspopup="dialog"]'))
+      .map(button => button.textContent?.trim());
+    expect(titles()).toEqual(['Dated high', 'Dated low', 'Undated high']);
+
+    page.querySelector<HTMLElement>('#task-sort')!.click();
+    await fixture.whenStable();
+    Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+      .find(option => option.textContent?.trim() === 'Priority')!.click();
+    await fixture.whenStable();
+    expect(titles()).toEqual(['Dated high', 'Undated high', 'Dated low']);
+  });
+
+  it('carries Quick Add text into More options and saves the task with a due date', async () => {
+    const task: Task = {
+      id: 1, title: 'Renew passport', completed: false, in_progress: false, due_date: '2026-12-21',
+      source_note_id: null, priority: 'medium', repeat_mode: null, steps: [],
+    };
+    const create = vi.fn(() => of({ data: task }));
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [provideRouter([]), { provide: TaskService, useValue: { list: () => of({ data: [] }), create } }],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const quickTitle = page.querySelector<HTMLInputElement>('#new-task')!;
+    quickTitle.value = task.title;
+    quickTitle.dispatchEvent(new Event('input'));
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'More options')!.click();
+    await fixture.whenStable();
+
+    expect(page.querySelector<HTMLInputElement>('#rename-task')?.value).toBe(task.title);
+    expect(create).not.toHaveBeenCalled();
+    const date = page.querySelector<HTMLInputElement>('#task-due-date')!;
+    date.value = task.due_date!;
+    date.dispatchEvent(new Event('input'));
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Create task')!.click();
+    await fixture.whenStable();
+    expect(create).toHaveBeenCalledWith(task.title, undefined, {
+      due_date: task.due_date, priority: 'medium', repeat_mode: null,
+    });
+    expect(page.querySelector('[aria-labelledby="open-tasks"] time')?.getAttribute('datetime')).toBe(task.due_date);
   });
 
   it('moves a board card and confirms completion when a step is still open', async () => {
@@ -82,18 +155,19 @@ describe('Personal tasks', () => {
     const fixture = TestBed.createComponent(Tasks);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    page.querySelector('summary')!.click();
+    page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
+    await fixture.whenStable();
     const input = page.querySelector<HTMLInputElement>('#step-title-1')!;
     input.value = step.title;
     input.form!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(addStep).toHaveBeenCalledWith(1, step.title);
-    expect(page.querySelector('summary')?.textContent).toContain('0 of 1 done');
+    expect(page.querySelector('[aria-labelledby="task-steps-title"]')?.textContent).toContain('0 of 1 done');
 
     page.querySelector<HTMLButtonElement>('[aria-label="Complete step Take a photo"]')!.click();
     await fixture.whenStable();
     expect(updateStep).toHaveBeenCalledWith(1, 5, true);
-    expect(page.querySelector('summary')?.textContent).toContain('1 of 1 done');
+    expect(page.querySelector('[aria-labelledby="task-steps-title"]')?.textContent).toContain('1 of 1 done');
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain(task.title);
     expect(update).not.toHaveBeenCalled();
   });
@@ -192,10 +266,17 @@ describe('Personal tasks', () => {
     const edit = () => page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
     const button = (label: string) => Array.from(page.querySelectorAll('button'))
       .find(item => item.textContent?.trim() === label)!;
+    const openSourcePicker = async () => {
+      Array.from(page.querySelectorAll('summary')).find(item => item.textContent?.includes('Source note'))!.click();
+      await vi.waitFor(() => expect(page.querySelector('#task-note-search')).not.toBeNull());
+      await fixture.whenStable();
+    };
 
     edit();
     await fixture.whenStable();
-    expect(listNotes).toHaveBeenCalledWith(1, '', null);
+    await openSourcePicker();
+    await vi.waitFor(() => expect(listNotes).toHaveBeenCalledWith(1, '', null));
+    await fixture.whenStable();
     button('Trip plans').click();
     expect(update).not.toHaveBeenCalled();
     button('Save').click();
@@ -205,6 +286,7 @@ describe('Personal tasks', () => {
 
     edit();
     await fixture.whenStable();
+    await openSourcePicker();
     button('Clear link').click();
     button('Save').click();
     await fixture.whenStable();
@@ -298,10 +380,12 @@ describe('Personal tasks', () => {
     const dueDate = formatDate(yesterday, 'yyyy-MM-dd', 'en-US');
     dateInput.value = dueDate;
     dateInput.dispatchEvent(new Event('input'));
-    const priority = page.querySelector<HTMLSelectElement>('#task-priority')!;
-    expect(priority.value).toBe('medium');
-    priority.value = 'high';
-    priority.dispatchEvent(new Event('change'));
+    const priority = page.querySelector<HTMLElement>('#task-priority')!;
+    expect(priority.textContent?.trim()).toBe('Medium');
+    priority.click();
+    await fixture.whenStable();
+    Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+      .find(option => option.textContent?.trim() === 'High')!.click();
     dateInput.form!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(update).toHaveBeenCalledWith(1, { title: entry.title, due_date: dueDate, priority: 'high' });
@@ -317,7 +401,10 @@ describe('Personal tasks', () => {
     await fixture.whenStable();
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain(entry.title);
 
-    page.querySelector<HTMLButtonElement>('[aria-label="Delete Renew passport"]')!.click();
+    page.querySelector<HTMLButtonElement>('[aria-label="Actions for Renew passport"]')!.click();
+    await fixture.whenStable();
+    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"] a'))
+      .find(item => item.textContent?.trim() === 'Delete task')!.click();
     const confirmation = TestBed.inject(Confirmation);
     expect(confirmation.request()?.title).toBe('Delete task?');
     expect(deleteTask).not.toHaveBeenCalled();
