@@ -8,9 +8,11 @@ import { Sidebar } from './features/layouts/sidebar/sidebar';
 import { Session } from './core/auth/session';
 import { AuthService } from './core/services/auth-service';
 import { ApiHealthService } from './core/services/api-health.service';
+import { Confirmation } from './shared/confirmation-dialog/confirmation';
+import { ConfirmationDialog } from './shared/confirmation-dialog/confirmation-dialog';
 
 @Component({
-  imports: [RouterOutlet, Header, Footer, Sidebar],
+  imports: [RouterOutlet, Header, Footer, Sidebar, ConfirmationDialog],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -22,6 +24,7 @@ export class App {
   protected readonly isChecking = signal(false);
   protected readonly healthError = signal('');
   protected readonly signedIn = inject(Session).signedIn;
+  protected readonly confirmation = inject(Confirmation);
 
   // Check whether the browser already has a Laravel session.
   constructor() {

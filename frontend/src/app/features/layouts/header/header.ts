@@ -41,8 +41,10 @@ export class Header {
   }
 
   // Keep the signed-in layout until the logout request succeeds.
-  protected signOut(): void {
-    if (this.signingOut() || !this.unsavedChanges.confirmDiscard()) return;
+  protected async signOut(): Promise<void> {
+    if (this.signingOut() || !this.signedIn()) return;
+    const decision = this.unsavedChanges.confirmDiscard();
+    if (decision !== true && !(await decision)) return;
 
     this.signingOut.set(true);
     this.authService.logout().pipe(

@@ -1,9 +1,10 @@
-import { DOCUMENT, inject, Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import type { CanDeactivateFn } from '@angular/router';
+import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 
 @Injectable({ providedIn: 'root' })
 export class UnsavedChanges {
-  private readonly document = inject(DOCUMENT);
+  private readonly confirmation = inject(Confirmation);
   private hasChanges?: () => boolean;
 
   // Let app-wide actions check the active editor before leaving it.
@@ -14,10 +15,13 @@ export class UnsavedChanges {
     };
   }
 
-  // Ask before discarding a draft.
-  confirmDiscard(): boolean {
-    if (!this.hasChanges?.()) return true;
-    return this.document.defaultView?.confirm('Discard your unsaved note changes?') ?? false;
+  // Ask before discarding a draft inside Alcove.
+  confirmDiscard(): boolean | Promise<boolean> {
+    return !this.hasChanges?.() || this.confirmation.ask({
+      title: 'Discard unsaved changes?',
+      message: 'Your edits to this note will be lost.',
+      confirmLabel: 'Discard changes',
+    });
   }
 }
 

@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { Subject } from 'rxjs';
 import { App } from './app';
 import { AuthService } from './core/services/auth-service';
+import { UnsavedChanges } from './core/guards/unsaved-changes';
 
 describe('App', () => {
   let currentUser: Subject<unknown>;
@@ -66,5 +67,26 @@ describe('App', () => {
     expect(compiled.querySelector('app-header a')?.textContent).toBe('Sign in');
     expect(compiled.querySelector('app-footer')).not.toBeNull();
     expect(navigate).toHaveBeenCalledWith('/login');
+  });
+
+  it('uses the app dialog to cancel sign-out when a note has unsaved edits', async () => {
+    const auth = TestBed.inject(AuthService);
+    const requestLogout = vi.spyOn(auth, 'logout');
+    TestBed.inject(UnsavedChanges).watch(() => true);
+    const fixture = TestBed.createComponent(App);
+    currentUser.next({ id: 1 });
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    Array.from(page.querySelectorAll('app-header button'))
+      .find(button => button.textContent?.trim() === 'Sign out')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await fixture.whenStable();
+
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Discard unsaved changes?');
+    Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Cancel')!.click();
+    await fixture.whenStable();
+    expect(requestLogout).not.toHaveBeenCalled();
   });
 });

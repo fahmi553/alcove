@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, DestroyRef, DOCUMENT, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -11,13 +11,13 @@ import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
 import { NoteService } from '../../core/services/note-service';
 import type { Note, NoteDraft, NotePage, WorkspaceNoteTag } from '../../model/note.model';
-import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
+import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
 
 const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule, ConfirmationDialog, MarkdownEditor],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule, MarkdownEditor],
   selector: 'app-notes',
   styleUrl: './notes.css',
   templateUrl: './notes.html',
@@ -27,7 +27,7 @@ export class Notes {
   private readonly service = inject(NoteService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly unsavedChanges = inject(UnsavedChanges);
-  private readonly window = inject(DOCUMENT).defaultView;
+  private readonly confirmation = inject(Confirmation);
   private listRequest?: Subscription;
   private editorRequest?: Subscription;
   protected readonly signedIn = inject(Session).signedIn;
@@ -54,16 +54,6 @@ export class Notes {
   ));
   protected readonly listError = signal('');
   protected readonly tagError = signal('');
-  protected readonly tagToDelete = signal<WorkspaceNoteTag | null>(null);
-  protected readonly tagDeletionWarning = computed(() => {
-    const tag = this.tagToDelete();
-    if (!tag) return '';
-
-    const affected = tag.notes_count === 1 ? '1 note' : `${tag.notes_count} notes`;
-    return tag.notes_count
-      ? `This will remove the tag from ${affected}, including any notes in Trash. Your notes and their contents will be kept.`
-      : 'This tag is unused and will be removed from your workspace.';
-  });
   protected readonly editorError = signal('');
   protected readonly form = inject(FormBuilder).nonNullable.group({
     title: ['', Validators.required],
@@ -94,17 +84,6 @@ export class Notes {
   // Load private data only after the session is confirmed.
   constructor() {
     this.destroyRef.onDestroy(this.unsavedChanges.watch(this.hasUnsavedChanges));
-    effect(onCleanup => {
-      if (!this.hasUnsavedChanges() || !this.window) return;
-
-      const warn = (event: BeforeUnloadEvent) => {
-        event.preventDefault();
-        event.returnValue = true;
-      };
-      this.window.addEventListener('beforeunload', warn);
-      onCleanup(() => this.window?.removeEventListener('beforeunload', warn));
-    });
-
     effect(() => {
       if (this.signedIn()) {
         untracked(() => this.loadPage(1));
@@ -117,7 +96,6 @@ export class Notes {
       this.search.set('');
       this.tagFilter.set(null);
       this.tagError.set('');
-      this.tagToDelete.set(null);
       this.inTrash.set(false);
       this.resetEditor();
     });
@@ -141,8 +119,8 @@ export class Notes {
   }
 
   // Open Trash or return to active notes without discarding edits silently.
-  protected switchList(): void {
-    if (this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
+  protected async switchList(): Promise<void> {
+    if (this.saving() || this.pinning() || this.changingNotes() || !(await this.unsavedChanges.confirmDiscard())) return;
     this.resetEditor();
     this.inTrash.update(value => !value);
     this.page.set(null);
@@ -166,9 +144,17 @@ export class Notes {
   }
 
   // Moving the open note to Trash may discard its draft.
-  private trashNote(id: number): void {
+  private async trashNote(id: number): Promise<void> {
     if (this.opening() || this.saving() || this.pinning() || this.changingNotes()) return;
-    if (id === this.noteId() && !this.unsavedChanges.confirmDiscard()) return;
+    const discardingDraft = id === this.noteId() && this.hasUnsavedChanges();
+    const confirmed = await this.confirmation.ask({
+      title: 'Move note to Trash?',
+      message: discardingDraft
+        ? 'Your unsaved changes will be lost. You can restore the last saved version from Trash for 30 days.'
+        : 'You can restore this note from Trash for 30 days.',
+      confirmLabel: 'Move to Trash',
+    });
+    if (!confirmed || !this.signedIn() || this.destroyRef.destroyed) return;
 
     const error = id === this.noteId() ? this.editorError : this.listError;
     error.set('');
@@ -234,11 +220,18 @@ export class Notes {
   }
 
   // Apply the confirmed removal to the list and any open draft.
-  protected confirmTagDeletion(): void {
-    const tag = this.tagToDelete();
-    if (!tag || this.saving() || this.pinning() || this.opening() || this.changingNotes()) return;
+  protected async confirmTagDeletion(tag: WorkspaceNoteTag): Promise<void> {
+    if (this.saving() || this.pinning() || this.opening() || this.changingNotes()) return;
 
-    this.tagToDelete.set(null);
+    const affected = tag.notes_count === 1 ? '1 note' : `${tag.notes_count} notes`;
+    const confirmed = await this.confirmation.ask({
+      title: `Delete “${tag.name}” permanently?`,
+      message: tag.notes_count
+        ? `This will remove the tag from ${affected}, including any notes in Trash. Your notes and their contents will be kept.`
+        : 'This tag is unused and will be removed from your workspace.',
+      confirmLabel: 'Delete tag',
+    });
+    if (!confirmed || !this.signedIn() || this.destroyRef.destroyed) return;
     this.tagError.set('');
     this.changingNotes.set(true);
     this.editorRequest = this.service.deleteTag(tag.id).pipe(
@@ -258,8 +251,8 @@ export class Notes {
   }
 
   // Start a new draft.
-  protected newNote(): void {
-    if (this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
+  protected async newNote(): Promise<void> {
+    if (this.saving() || this.pinning() || this.changingNotes() || !(await this.unsavedChanges.confirmDiscard())) return;
     this.startDraft();
   }
 
@@ -273,8 +266,9 @@ export class Notes {
   }
 
   // Open a saved note and discard stale network responses on selection changes.
-  protected openNote(id: number): void {
-    if (this.saving() || this.pinning() || this.changingNotes() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
+  protected async openNote(id: number): Promise<void> {
+    if (this.saving() || this.pinning() || this.changingNotes() || this.noteId() === id
+      || !(await this.unsavedChanges.confirmDiscard())) return;
     this.startDraft();
     this.opening.set(true);
     this.editorRequest = this.service.open(id).pipe(
@@ -290,8 +284,8 @@ export class Notes {
   }
 
   // Return to the list and clear the editor.
-  protected closeEditor(): void {
-    if (this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
+  protected async closeEditor(): Promise<void> {
+    if (this.saving() || this.pinning() || this.changingNotes() || !(await this.unsavedChanges.confirmDiscard())) return;
     this.resetEditor();
   }
 
@@ -309,7 +303,7 @@ export class Notes {
     if (!this.signedIn() || !this.editorOpen() || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
 
     event.preventDefault();
-    if (!this.tagToDelete()) this.save();
+    if (!this.confirmation.request()) this.save();
   }
 
   // Save the draft and refresh the newest notes.

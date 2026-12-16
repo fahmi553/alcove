@@ -66,7 +66,7 @@
                       </div>
                       <button pButton type="button" severity="danger" [text]="true"
                         [disabled]="saving() || pinning() || opening() || changingNotes()"
-                        [attr.aria-label]="'Delete tag ' + tag.name" (click)="tagToDelete.set(tag)">Delete</button>
+                        [attr.aria-label]="'Delete tag ' + tag.name" (click)="confirmTagDeletion(tag)">Delete</button>
                     </li>
                   } @empty {
                     <li class="py-2 text-sm text-[var(--alcove-muted)]">No saved tags.</li>
@@ -230,8 +230,4 @@
     </div>
   </section>
 
-  <app-confirmation-dialog [visible]="tagToDelete() !== null"
-    [title]="'Delete “' + (tagToDelete()?.name ?? '') + '” permanently?'"
-    [message]="tagDeletionWarning()" confirmLabel="Delete tag" [destructive]="true"
-    (cancelled)="tagToDelete.set(null)" (confirmed)="confirmTagDeletion()" />
 }
