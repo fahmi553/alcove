@@ -174,10 +174,13 @@
                     <p class="mb-4 text-[var(--alcove-error)]" role="alert">{{ editorError() }}</p>
                   }
                   <div class="grid gap-4 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-6">
-                    <label for="note-title" class="sr-only">Title</label>
-                    <input id="note-title" class="writing-area min-w-0 w-full rounded-sm bg-transparent text-2xl font-semibold tracking-tight sm:text-3xl"
-                      formControlName="title" placeholder="Title" required />
-                    <app-markdown-editor formControlName="body" [readOnly]="saving() || changingNotes()" />
+                    <!-- Note writing surface -->
+                    <div class="note-writing-surface grid gap-3">
+                      <label for="note-title" class="sr-only">Title</label>
+                      <input id="note-title" class="min-w-0 w-full bg-transparent text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
+                        formControlName="title" placeholder="Title" required />
+                      <app-markdown-editor formControlName="body" [readOnly]="saving() || changingNotes()" />
+                    </div>
                     <!-- Note Tags -->
                     <div class="grid gap-2 border-t border-[var(--alcove-border)] pt-4">
                       <h3 class="text-sm font-semibold">Tags</h3>
