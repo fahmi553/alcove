@@ -9,30 +9,31 @@
 
     <div class="grid flex-1 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <!-- Notes List -->
-      <div class="min-w-0 bg-[var(--alcove-surface)] lg:block lg:border-r lg:border-[var(--alcove-border)]"
+      <div class="min-w-0 flex-col bg-[var(--alcove-surface)] lg:flex lg:border-r lg:border-[var(--alcove-border)]"
+        [class.flex]="!editorOpen()"
         [class.hidden]="editorOpen()">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--alcove-border)] px-3 py-3">
           <h3 class="text-sm font-semibold">{{ inTrash() ? 'Trash' : 'All notes' }}</h3>
           @if (!inTrash()) {
             <button pButton type="button" [disabled]="saving() || pinning() || changingTrash()" (click)="newNote()">New note</button>
           }
-          <button type="button" class="py-2 text-sm underline" [disabled]="saving() || pinning() || changingTrash()"
-            (click)="switchList()">{{ inTrash() ? 'Back to all notes' : 'Trash' }}</button>
         </div>
 
         @if (inTrash()) {
           <p class="px-3 py-3 text-sm text-[var(--alcove-muted)]">Notes can be restored for 30 days.</p>
         } @else {
           <form class="grid gap-2 border-b border-[var(--alcove-border)] p-3" (submit)="$event.preventDefault(); searchNotes(searchInput.value)">
-          <label for="note-search" class="sr-only">Search notes</label>
-          <input id="note-search" type="search" placeholder="Search notes" [formControl]="searchInput"
-            class="writing-area min-w-0 rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] px-3 py-2 text-sm" />
-          <div class="flex items-center gap-3 text-sm">
-            <button type="submit" class="py-2 text-[var(--alcove-accent)] underline">Search</button>
+            <div class="flex gap-2">
+              <label for="note-search" class="sr-only">Search notes</label>
+              <input id="note-search" type="search" placeholder="Search notes" [formControl]="searchInput"
+                class="writing-area min-w-0 flex-1 rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] px-3 py-2 text-sm" />
+              <button pButton type="submit" [outlined]="true" aria-label="Search notes">
+                <i class="pi pi-search" aria-hidden="true"></i>
+              </button>
+            </div>
             @if (search()) {
-              <button type="button" class="py-2 underline" (click)="clearSearch()">Clear search</button>
+              <button type="button" class="justify-self-start py-2 text-sm underline" (click)="clearSearch()">Clear search</button>
             }
-          </div>
           </form>
           @if (page()?.tags; as tags) {
             @if (tags.length) {
@@ -102,6 +103,13 @@
             </nav>
           }
         }
+        <div class="mt-auto border-t border-[var(--alcove-border)] p-2">
+          <button pButton type="button" [text]="true" [disabled]="saving() || pinning() || changingTrash()"
+            (click)="switchList()">
+            <i [class]="inTrash() ? 'pi pi-arrow-left' : 'pi pi-trash'" aria-hidden="true"></i>
+            {{ inTrash() ? 'Back to all notes' : 'Trash' }}
+          </button>
+        </div>
       </div>
 
       <!-- Note Editor -->
@@ -120,19 +128,19 @@
                     <span class="mr-auto text-sm text-[var(--alcove-muted)]">Unsaved changes</span>
                   }
                   @if (noteId() !== null) {
-                    <button type="button" class="py-2 text-[var(--alcove-error)] underline" [disabled]="pinning()"
-                      (click)="trashNote()">Move to Trash</button>
-                    <button pButton type="button" [disabled]="pinning()" (click)="togglePin()">
-                      {{ pinned() ? 'Unpin' : 'Pin to top' }}
+                    <p-menu #actions [model]="noteActions()" [popup]="true" appendTo="body" />
+                    <button pButton type="button" [outlined]="true" [disabled]="pinning()"
+                      aria-label="Note actions" (click)="actions.toggle($event)">
+                      <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
                     </button>
                   }
                   <button pButton type="submit" [disabled]="pinning()">{{ saving() ? 'Saving…' : 'Save' }}</button>
                 </div>
-                <div class="mx-auto w-full max-w-4xl px-4 py-6 sm:px-8">
+                <div class="w-full px-4 py-4 sm:px-6">
                   @if (editorError()) {
                     <p class="mb-4 text-[var(--alcove-error)]" role="alert">{{ editorError() }}</p>
                   }
-                  <div class="grid gap-4 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-8">
+                  <div class="grid gap-4 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-6">
                     <label for="note-title" class="sr-only">Title</label>
                     <input id="note-title" class="writing-area min-w-0 w-full rounded-sm bg-transparent text-2xl font-semibold tracking-tight sm:text-3xl"
                       formControlName="title" placeholder="Title" required />

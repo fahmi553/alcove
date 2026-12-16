@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { routes } from '../../app.routes';
 import { Session } from '../../core/auth/session';
+import { NoteService } from '../../core/services/note-service';
 import { WorkspaceService } from '../../core/services/workspace-service';
 
 describe('Personal workspace route', () => {
@@ -11,6 +12,10 @@ describe('Personal workspace route', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
+        {
+          provide: NoteService,
+          useValue: { list: () => of({ data: [], meta: { current_page: 1, last_page: 1 } }) },
+        },
         {
           provide: WorkspaceService,
           useValue: {
@@ -26,5 +31,14 @@ describe('Personal workspace route', () => {
 
     expect(harness.routeNativeElement?.querySelector('h2')?.textContent?.trim()).toBe('Personal Workspace');
     expect(harness.routeNativeElement?.querySelector('a')?.getAttribute('href')).toBe('/');
+
+    const notesLink = Array.from(harness.routeNativeElement?.querySelectorAll('a') ?? [])
+      .find((link) => link.textContent?.trim() === 'Open Notes');
+    expect(notesLink).toBeDefined();
+    notesLink?.click();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/workspaces/personal/notes');
+    expect(harness.routeNativeElement?.querySelector('h2')?.textContent?.trim()).toBe('Notes');
   });
 });

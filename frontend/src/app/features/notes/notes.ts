@@ -3,7 +3,9 @@ import { Component, computed, DestroyRef, DOCUMENT, effect, inject, signal, untr
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import type { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { MenuModule } from 'primeng/menu';
 import { finalize, Subscription } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
@@ -13,7 +15,7 @@ import type { Note, NoteDraft, NotePage } from '../../model/note.model';
 const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule],
   selector: 'app-notes',
   styleUrl: './notes.css',
   templateUrl: './notes.html',
@@ -41,6 +43,18 @@ export class Notes {
   protected readonly saving = signal(false);
   protected readonly pinning = signal(false);
   protected readonly pinned = signal(false);
+  protected readonly noteActions = computed<MenuItem[]>(() => [
+    {
+      label: this.pinned() ? 'Unpin' : 'Pin to top',
+      icon: 'pi pi-thumbtack',
+      command: () => this.togglePin(),
+    },
+    {
+      label: 'Move to Trash',
+      icon: 'pi pi-trash',
+      command: () => this.trashNote(),
+    },
+  ]);
   protected readonly listError = signal('');
   protected readonly editorError = signal('');
   protected readonly form = inject(FormBuilder).nonNullable.group({
