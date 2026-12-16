@@ -13,6 +13,24 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_tasks_can_move_between_board_columns(): void
+    {
+        $owner = User::factory()->create();
+        Workspace::createPersonalFor($owner);
+        $this->actingAs($owner, 'web');
+
+        $id = $this->postJson(self::TASKS, ['title' => 'Renew passport'])
+            ->assertCreated()->assertJsonPath('data.in_progress', false)->json('data.id');
+        $path = self::TASKS.'/'.$id;
+        $this->patchJson($path, ['completed' => false, 'in_progress' => true])
+            ->assertOk()->assertJsonPath('data.in_progress', true)->assertJsonPath('data.completed', false);
+        $this->getJson(self::TASKS)->assertJsonPath('data.0.in_progress', true);
+        $this->patchJson($path, ['completed' => true])
+            ->assertOk()->assertJsonPath('data.in_progress', false)->assertJsonPath('data.completed', true);
+        $this->patchJson($path, ['completed' => false, 'in_progress' => false])
+            ->assertOk()->assertJsonPath('data.in_progress', false)->assertJsonPath('data.completed', false);
+    }
+
     public function test_steps_stay_with_their_parent_and_do_not_complete_it(): void
     {
         $owner = User::factory()->create();

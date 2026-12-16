@@ -45,6 +45,9 @@ class TaskController
             $this->checkSourceNote($workspace, $attributes['source_note_id'] ?? null);
             $record = $workspace->tasks()->lockForUpdate()->findOrFail($task);
             $record->fill(Arr::except($attributes, ['completed_on']));
+            if ($record->completed) {
+                $record->in_progress = false;
+            }
             if ($record->repeat_mode === Task::WEEKLY_FIXED && $record->due_date === null) {
                 throw ValidationException::withMessages(['due_date' => 'Set a due date for a fixed weekly repeat.']);
             }

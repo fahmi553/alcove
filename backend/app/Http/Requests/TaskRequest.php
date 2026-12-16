@@ -14,6 +14,7 @@ class TaskRequest extends FormRequest
         return [
             'title' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'string'] : ['required', 'string'],
             'completed' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'boolean'] : ['prohibited'],
+            'in_progress' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'boolean'] : ['prohibited'],
             'due_date' => $this->isMethod('PATCH') ? ['sometimes', 'nullable', 'date_format:Y-m-d'] : ['prohibited'],
             'source_note_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'priority' => ['sometimes', 'required', 'string', Rule::in(Task::PRIORITIES)],

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['title', 'completed', 'due_date', 'source_note_id', 'priority', 'repeat_mode'])]
+#[Fillable(['title', 'completed', 'in_progress', 'due_date', 'source_note_id', 'priority', 'repeat_mode'])]
 class Task extends Model
 {
     public const PRIORITIES = ['high', 'medium', 'low'];
@@ -16,6 +16,7 @@ class Task extends Model
 
     protected $attributes = [
         'completed' => false,
+        'in_progress' => false,
         'due_date' => null,
         'source_note_id' => null,
         'priority' => 'medium',
@@ -37,6 +38,6 @@ class Task extends Model
 
     protected function casts(): array
     {
-        return ['completed' => 'boolean', 'due_date' => 'immutable_date', 'repeat_touched' => 'boolean'];
+        return ['completed' => 'boolean', 'in_progress' => 'boolean', 'due_date' => 'immutable_date', 'repeat_touched' => 'boolean'];
     }
 }

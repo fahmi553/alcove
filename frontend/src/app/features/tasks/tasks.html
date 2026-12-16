@@ -59,6 +59,43 @@
             <ng-container *ngTemplateOutlet="taskList; context: { items: upcomingTasks(), empty: 'No upcoming tasks.' }" />
           </section>
         }
+        @case ('Board') {
+          <!-- Task Board -->
+          <div class="grid items-start gap-4 lg:grid-cols-3">
+            @for (column of board(); track column.status) {
+              <section class="min-w-0 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-3"
+                [attr.aria-labelledby]="'board-' + column.status">
+                <h3 [id]="'board-' + column.status" class="mb-3 px-1 text-sm font-semibold">{{ column.label }}</h3>
+                <ul class="space-y-2">
+                  @for (card of column.cards; track card.task.id) {
+                    <li class="grid gap-2 rounded-lg border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] p-3">
+                      <p class="min-w-0 wrap-anywhere text-sm font-semibold">{{ card.task.title }}</p>
+                      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--alcove-muted)]">
+                        <span>{{ card.task.priority | titlecase }} priority</span>
+                        @if (card.task.due_date; as date) {
+                          <span [class.text-[var(--alcove-error)]]="!card.task.completed && date < today()">
+                            {{ !card.task.completed && date < today() ? 'Overdue' : 'Due' }} ·
+                            <time [attr.datetime]="date">{{ date | date:'mediumDate' }}</time>
+                          </span>
+                        }
+                        @if (card.task.steps.length) {
+                          <span>{{ completedSteps().get(card.task.id) }} of {{ card.task.steps.length }} steps done</span>
+                        }
+                      </div>
+                      <p-menu #moveMenu [model]="card.moves" [popup]="true" appendTo="body" />
+                      <button pButton type="button" [text]="true" class="min-h-11 justify-self-start" [disabled]="busy()"
+                        [attr.aria-label]="'Move ' + card.task.title" (click)="moveMenu.toggle($event)">
+                        Move to <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                      </button>
+                    </li>
+                  } @empty {
+                    <li class="px-1 py-2 text-sm text-[var(--alcove-muted)]">No tasks.</li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
+        }
       }
     } @else if (busy()) {
       <p role="status">Loading tasks…</p>

@@ -19,7 +19,7 @@ export class TaskService {
 
   update(
     id: number,
-    changes: Partial<Pick<Task, 'title' | 'completed' | 'due_date' | 'source_note_id' | 'priority' | 'repeat_mode'>>
+    changes: Partial<Pick<Task, 'title' | 'completed' | 'in_progress' | 'due_date' | 'source_note_id' | 'priority' | 'repeat_mode'>>
       & { completed_on?: string },
   ) {
     return this.http.patch<TaskUpdateResponse>(`${this.url}/${id}`, changes, this.options);

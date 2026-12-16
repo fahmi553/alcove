@@ -3,19 +3,27 @@ import { Component, computed, DestroyRef, effect, inject, signal, untracked } fr
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import type { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
+import { MenuModule } from 'primeng/menu';
 import { defer, finalize, map, repeat, timer, type Observable, type Subscription } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
-import { taskPriorities, type Task, type TaskPriority, type TaskRepeat, type TaskStep } from '../../model/task.model';
+import { taskPriorities, type Task, type TaskBoardStatus, type TaskPriority, type TaskRepeat, type TaskStep } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
+
+const boardColumns = [
+  { status: 'todo', label: 'To do' },
+  { status: 'in-progress', label: 'In progress' },
+  { status: 'done', label: 'Done' },
+] as const;
 
 @Component({
   selector: 'app-tasks',
-  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, TitleCasePipe, ButtonModule, InputTextModule],
+  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, TitleCasePipe, ButtonModule, InputTextModule, MenuModule],
   templateUrl: './tasks.html',
 })
 export class Tasks {
@@ -48,8 +56,21 @@ export class Tasks {
   protected readonly loaded = signal(false);
   protected readonly error = signal('');
   protected readonly feedback = signal('');
-  protected readonly views = ['All', 'Today', 'Upcoming'] as const;
+  protected readonly views = ['All', 'Today', 'Upcoming', 'Board'] as const;
   protected readonly view = signal<(typeof this.views)[number]>('All');
+  protected readonly board = computed(() => {
+    const tasks = this.tasks();
+    return boardColumns.map(column => ({
+      ...column,
+      cards: tasks.filter(task => this.boardStatus(task) === column.status).map(task => ({
+        task,
+        moves: boardColumns.filter(target => target.status !== column.status).map((target): MenuItem => ({
+          label: target.label,
+          command: () => this.moveTask(task, target.status),
+        })),
+      })),
+    }));
+  });
   // Refresh at local midnight so an open Tasks page follows the calendar day.
   protected readonly today = toSignal(defer(() => {
     const midnight = new Date();
@@ -177,11 +198,22 @@ export class Tasks {
     }, 'Could not save the task. Try again.');
   }
 
-  protected async toggle(task: Task): Promise<void> {
-    if (this.busy()) return;
+  protected toggle(task: Task): void {
+    void this.moveTask(task, task.completed ? 'todo' : 'done');
+  }
+
+  private boardStatus(task: Task): TaskBoardStatus {
+    return task.completed ? 'done' : task.in_progress ? 'in-progress' : 'todo';
+  }
+
+  // List controls and board moves use the same completion rules.
+  private async moveTask(task: Task, target: TaskBoardStatus): Promise<void> {
+    if (this.busy() || target === this.boardStatus(task)) return;
 
     const unfinished = task.steps.length - (this.completedSteps().get(task.id) ?? 0);
-    if (!task.completed && unfinished > 0) {
+    const completed = target === 'done';
+    const inProgress = target === 'in-progress';
+    if (completed && unfinished > 0) {
       const count = unfinished === 1 ? '1 step is still open.' : `${unfinished} steps are still open.`;
       const confirmed = await this.confirmation.ask({
         title: 'Complete this task?',
@@ -194,8 +226,9 @@ export class Tasks {
     }
 
     const changes = {
-      completed: !task.completed,
-      ...(!task.completed && task.repeat_mode ? { completed_on: this.today() } : {}),
+      completed,
+      ...(inProgress !== task.in_progress ? { in_progress: inProgress } : {}),
+      ...(completed && task.repeat_mode ? { completed_on: this.today() } : {}),
     };
     this.run(this.service.update(task.id, changes), ({ data, repeat }) => {
       this.tasks.update(tasks => {
