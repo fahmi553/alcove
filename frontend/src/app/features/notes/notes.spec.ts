@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import type { Editor } from '@tiptap/core';
 import { of, Subject } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
@@ -8,6 +9,55 @@ import type { Note } from '../../model/note.model';
 import { Notes } from './notes';
 
 describe('Notes editor', () => {
+  it('opens saved Markdown as formatted text and saves inline edits as Markdown', async () => {
+    const note: Note = {
+      id: 7, title: 'Trip plans', body: '## Packing\n\n- **Passport**\n- *Tickets*',
+      tags: [], updated_at: '2026-12-16T00:00:00Z', pinned: false,
+    };
+    const save = vi.fn((_id: number, draft: { body: string }) => of({ data: { ...note, body: draft.body } }));
+    TestBed.configureTestingModule({
+      imports: [Notes],
+      providers: [
+        provideRouter([]),
+        {
+          provide: NoteService,
+          useValue: {
+            list: () => of({ data: [note], meta: { current_page: 1, last_page: 1 } }),
+            open: () => of({ data: note }),
+            save,
+          },
+        },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Notes);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLButtonElement>('.note-option')!.click();
+    await fixture.whenStable();
+
+    const surface = page.querySelector<HTMLElement & { editor: Editor }>('.alcove-markdown')!;
+    expect(surface.querySelector('h2')?.textContent).toBe('Packing');
+    expect(surface.querySelector('li strong')?.textContent).toBe('Passport');
+    expect(surface.querySelector('li em')?.textContent).toBe('Tickets');
+    expect(page.textContent).not.toContain('Unsaved changes');
+
+    const editor = surface.editor;
+    editor.commands.setContent('<p>##</p>', { emitUpdate: false });
+    editor.commands.setTextSelection(3);
+    editor.view.someProp('handleTextInput', handler =>
+      handler(editor.view, 3, 3, ' ', () => editor.state.tr.insertText(' ')));
+    editor.commands.insertContent('Itinerary');
+    await fixture.whenStable();
+    expect(surface.querySelector('h2')?.textContent).toBe('Itinerary');
+    expect(page.textContent).toContain('Unsaved changes');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true }));
+    await fixture.whenStable();
+    expect(save).toHaveBeenCalledWith(7, { title: 'Trip plans', body: '## Itinerary', tags: [] });
+    expect(page.textContent).not.toContain('Unsaved changes');
+  });
+
   it('confirms workspace tag deletion from the list without opening a note', async () => {
     const travel = { id: 7, name: 'Travel', notes_count: 3 };
     let tags = [travel];

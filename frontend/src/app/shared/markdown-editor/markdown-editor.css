@@ -1,0 +1,57 @@
+/* Tiptap creates the editing surface and its document elements at runtime. */
+.alcove-markdown {
+  min-block-size: 19rem;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  border-radius: 0.25rem;
+}
+
+.alcove-markdown:focus-visible {
+  outline: 2px solid var(--alcove-accent);
+  outline-offset: 2px;
+}
+
+.alcove-markdown > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: 'Write your note';
+  float: inline-start;
+  block-size: 0;
+  color: var(--alcove-muted);
+  pointer-events: none;
+}
+
+.alcove-markdown > * + * {
+  margin-block-start: 0.75rem;
+}
+
+.alcove-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.alcove-markdown h1 { font-size: 1.75rem; }
+.alcove-markdown h2 { font-size: 1.5rem; }
+.alcove-markdown h3 { font-size: 1.25rem; }
+
+.alcove-markdown :is(ul, ol) { padding-inline-start: 1.5rem; }
+.alcove-markdown ul { list-style: disc; }
+.alcove-markdown ol { list-style: decimal; }
+
+.alcove-markdown a {
+  color: var(--alcove-accent);
+  text-decoration: underline;
+}
+
+.alcove-markdown blockquote {
+  border-inline-start: 2px solid var(--alcove-border);
+  padding-inline-start: 0.75rem;
+}
+
+.alcove-markdown :is(pre, code) {
+  background: var(--alcove-canvas);
+  border-radius: 0.25rem;
+}
+
+.alcove-markdown pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+}

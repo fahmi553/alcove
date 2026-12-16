@@ -12,11 +12,12 @@ import { UnsavedChanges } from '../../core/guards/unsaved-changes';
 import { NoteService } from '../../core/services/note-service';
 import type { Note, NoteDraft, NotePage, WorkspaceNoteTag } from '../../model/note.model';
 import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
+import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
 
 const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule, ConfirmationDialog],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule, ConfirmationDialog, MarkdownEditor],
   selector: 'app-notes',
   styleUrl: './notes.css',
   templateUrl: './notes.html',

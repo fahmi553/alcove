@@ -170,9 +170,7 @@
                     <label for="note-title" class="sr-only">Title</label>
                     <input id="note-title" class="writing-area min-w-0 w-full rounded-sm bg-transparent text-2xl font-semibold tracking-tight sm:text-3xl"
                       formControlName="title" placeholder="Title" required />
-                    <label for="note-body" class="sr-only">Note body</label>
-                    <textarea id="note-body" formControlName="body" rows="12" placeholder="Write your note"
-                      class="writing-area block w-full resize-y rounded-sm bg-transparent leading-relaxed"></textarea>
+                    <app-markdown-editor formControlName="body" [readOnly]="saving() || changingNotes()" />
                     <!-- Note Tags -->
                     <div class="grid gap-2 border-t border-[var(--alcove-border)] pt-4">
                       <h3 class="text-sm font-semibold">Tags</h3>
