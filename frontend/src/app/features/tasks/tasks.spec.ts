@@ -9,6 +9,51 @@ import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { Tasks } from './tasks';
 
 describe('Personal tasks', () => {
+  it('shows overdue tasks first in Today and sorts future open tasks in Upcoming', async () => {
+    const localDate = (offset: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() + offset);
+      return formatDate(date, 'yyyy-MM-dd', 'en-US');
+    };
+    const tasks: Task[] = [
+      { id: 1, title: 'Later task', due_date: localDate(3), completed: false },
+      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false },
+      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false },
+      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false },
+      { id: 5, title: 'Undated task', due_date: null, completed: false },
+      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true },
+    ];
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [provideRouter([]), { provide: TaskService, useValue: { list: () => of({ data: tasks }) } }],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const select = async (label: string) => {
+      const buttons = Array.from(page.querySelectorAll<HTMLButtonElement>('[aria-label="Task views"] button'));
+      buttons.find(button => button.textContent?.trim() === label)!.click();
+      await fixture.whenStable();
+    };
+    const sections = () => Array.from(page.querySelectorAll('section[aria-labelledby] h3')).map(heading => heading.textContent);
+
+    expect(sections()).toEqual(['Open', 'Completed']);
+    expect(page.textContent).toContain('Undated task');
+    expect(page.textContent).toContain('Finished task');
+    await select('Today');
+    expect(sections()).toEqual(['Overdue', 'Due today']);
+    expect(page.querySelector('[aria-labelledby="overdue-tasks"]')?.textContent).toContain('Overdue task');
+    expect(page.querySelector('[aria-labelledby="today-tasks"]')?.textContent).toContain('Due today task');
+    expect(page.textContent).not.toContain('Finished task');
+    await select('Upcoming');
+    const futureRows = Array.from(page.querySelectorAll('[aria-labelledby="upcoming-tasks"] li'));
+    expect(futureRows).toHaveLength(2);
+    expect(futureRows[0].textContent).toContain('Tomorrow task');
+    expect(futureRows[1].textContent).toContain('Later task');
+    expect(page.textContent).not.toContain('Undated task');
+  });
+
   it('adds, schedules, completes, reopens, and deletes a task', async () => {
     let entry: Task = { id: 1, title: 'Renew passport', completed: false, due_date: null };
     const create = vi.fn(() => of({ data: entry }));

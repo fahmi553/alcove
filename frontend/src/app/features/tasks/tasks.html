@@ -19,15 +19,44 @@
         <button pButton type="submit" [disabled]="busy()">Add task</button>
       </form>
 
+      <div class="mb-5 flex flex-wrap gap-2" role="group" aria-label="Task views">
+        @for (option of views; track option) {
+          <button pButton type="button" class="min-h-11" [outlined]="view() !== option"
+            [attr.aria-pressed]="view() === option" (click)="view.set(option)">{{ option }}</button>
+        }
+      </div>
+
       <!-- Task Lists -->
-      <section class="mb-6" aria-labelledby="open-tasks">
-        <h3 id="open-tasks" class="mb-2 text-sm font-semibold">Open</h3>
-        <ng-container *ngTemplateOutlet="taskList; context: { items: openTasks(), empty: 'No open tasks.' }" />
-      </section>
-      <section aria-labelledby="completed-tasks">
-        <h3 id="completed-tasks" class="mb-2 text-sm font-semibold">Completed</h3>
-        <ng-container *ngTemplateOutlet="taskList; context: { items: completedTasks(), empty: 'No completed tasks yet.' }" />
-      </section>
+      @switch (view()) {
+        @case ('All') {
+          <section class="mb-6" aria-labelledby="open-tasks">
+            <h3 id="open-tasks" class="mb-2 text-sm font-semibold">Open</h3>
+            <ng-container *ngTemplateOutlet="taskList; context: { items: openTasks(), empty: 'No open tasks.' }" />
+          </section>
+          <section aria-labelledby="completed-tasks">
+            <h3 id="completed-tasks" class="mb-2 text-sm font-semibold">Completed</h3>
+            <ng-container *ngTemplateOutlet="taskList; context: { items: completedTasks(), empty: 'No completed tasks yet.' }" />
+          </section>
+        }
+        @case ('Today') {
+          @if (overdueTasks().length) {
+            <section class="mb-6" aria-labelledby="overdue-tasks">
+              <h3 id="overdue-tasks" class="mb-2 text-sm font-semibold">Overdue</h3>
+              <ng-container *ngTemplateOutlet="taskList; context: { items: overdueTasks(), empty: '' }" />
+            </section>
+          }
+          <section aria-labelledby="today-tasks">
+            <h3 id="today-tasks" class="mb-2 text-sm font-semibold">Due today</h3>
+            <ng-container *ngTemplateOutlet="taskList; context: { items: dueTodayTasks(), empty: 'No tasks due today.' }" />
+          </section>
+        }
+        @case ('Upcoming') {
+          <section aria-labelledby="upcoming-tasks">
+            <h3 id="upcoming-tasks" class="mb-2 text-sm font-semibold">Upcoming tasks</h3>
+            <ng-container *ngTemplateOutlet="taskList; context: { items: upcomingTasks(), empty: 'No upcoming tasks.' }" />
+          </section>
+        }
+      }
     } @else if (busy()) {
       <p role="status">Loading tasks…</p>
     } @else {

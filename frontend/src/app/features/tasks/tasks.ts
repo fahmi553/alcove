@@ -31,6 +31,8 @@ export class Tasks {
   protected readonly busy = signal(false);
   protected readonly loaded = signal(false);
   protected readonly error = signal('');
+  protected readonly views = ['All', 'Today', 'Upcoming'] as const;
+  protected readonly view = signal<(typeof this.views)[number]>('All');
   // Refresh at local midnight so an open Tasks page follows the calendar day.
   protected readonly today = toSignal(defer(() => {
     const midnight = new Date();
@@ -38,6 +40,21 @@ export class Tasks {
     return timer(midnight);
   }).pipe(repeat(), map(() => formatDate(new Date(), 'yyyy-MM-dd', 'en-US'))), {
     initialValue: formatDate(new Date(), 'yyyy-MM-dd', 'en-US'),
+  });
+  // Planning views include open tasks with a date in the selected range.
+  protected readonly overdueTasks = computed(() => {
+    const today = this.today();
+    return this.openTasks().filter(task => task.due_date && task.due_date < today);
+  });
+  protected readonly dueTodayTasks = computed(() => {
+    const today = this.today();
+    return this.openTasks().filter(task => task.due_date === today);
+  });
+  protected readonly upcomingTasks = computed(() => {
+    const today = this.today();
+    return this.openTasks()
+      .filter((task): task is Task & { due_date: string } => task.due_date !== null && task.due_date > today)
+      .sort((first, second) => first.due_date.localeCompare(second.due_date));
   });
 
   constructor() {
@@ -47,6 +64,7 @@ export class Tasks {
       } else {
         this.tasks.set([]);
         this.loaded.set(false);
+        this.view.set('All');
         this.error.set('');
         this.newTitle.reset();
         this.cancelEdit();
