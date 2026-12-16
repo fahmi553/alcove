@@ -27,6 +27,7 @@ Route::prefix('/v1/workspaces/personal/notes')->middleware('auth:sanctum')->grou
     Route::get('/', [NoteController::class, 'index']);
     Route::post('/', [NoteController::class, 'store']);
     Route::get('/trash', [NoteController::class, 'trash']);
+    Route::delete('/tags/{tag}', [NoteController::class, 'destroyTag'])->whereNumber('tag');
     Route::get('/{note}', [NoteController::class, 'show'])->whereNumber('note');
     Route::patch('/{note}', [NoteController::class, 'update'])->whereNumber('note');
     Route::delete('/{note}', [NoteController::class, 'destroy'])->whereNumber('note');

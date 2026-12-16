@@ -10,12 +10,13 @@ import { finalize, Subscription } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
 import { NoteService } from '../../core/services/note-service';
-import type { Note, NoteDraft, NotePage } from '../../model/note.model';
+import type { Note, NoteDraft, NotePage, WorkspaceNoteTag } from '../../model/note.model';
+import { ConfirmationDialog } from '../../shared/confirmation-dialog/confirmation-dialog';
 
 const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule, ConfirmationDialog],
   selector: 'app-notes',
   styleUrl: './notes.css',
   templateUrl: './notes.html',
@@ -35,7 +36,7 @@ export class Notes {
   protected readonly tagFilter = signal<number | null>(null);
   protected readonly tagInput = new FormControl('', { nonNullable: true });
   protected readonly inTrash = signal(false);
-  protected readonly changingTrash = signal(false);
+  protected readonly changingNotes = signal(false);
   protected readonly editorOpen = signal(false);
   protected readonly noteId = signal<number | null>(null);
   protected readonly listing = signal(false);
@@ -56,6 +57,17 @@ export class Notes {
     },
   ]);
   protected readonly listError = signal('');
+  protected readonly tagError = signal('');
+  protected readonly tagToDelete = signal<WorkspaceNoteTag | null>(null);
+  protected readonly tagDeletionWarning = computed(() => {
+    const tag = this.tagToDelete();
+    if (!tag) return '';
+
+    const affected = tag.notes_count === 1 ? '1 note' : `${tag.notes_count} notes`;
+    return tag.notes_count
+      ? `This will remove the tag from ${affected}, including any notes in Trash. Your notes and their contents will be kept.`
+      : 'This tag is unused and will be removed from your workspace.';
+  });
   protected readonly editorError = signal('');
   protected readonly form = inject(FormBuilder).nonNullable.group({
     title: ['', Validators.required],
@@ -64,6 +76,15 @@ export class Notes {
   });
   private readonly savedDraft = signal(emptyDraft);
   private readonly draft = toSignal(this.form.valueChanges, { initialValue: emptyDraft });
+  private readonly tagQuery = toSignal(this.tagInput.valueChanges, { initialValue: '' });
+  protected readonly availableTags = computed(() => {
+    const query = this.tagQuery().trim().toLowerCase();
+    const attached = new Set(this.draft().tags?.map(tag => tag.toLowerCase()));
+    return (this.page()?.tags ?? []).filter(({ name }) => {
+      const normalizedName = name.toLowerCase();
+      return normalizedName.includes(query) && !attached.has(normalizedName);
+    });
+  });
   protected readonly hasUnsavedChanges = computed(() => {
     if (!this.signedIn() || !this.editorOpen()) return false;
 
@@ -99,6 +120,8 @@ export class Notes {
       this.searchInput.reset();
       this.search.set('');
       this.tagFilter.set(null);
+      this.tagError.set('');
+      this.tagToDelete.set(null);
       this.inTrash.set(false);
       this.resetEditor();
     });
@@ -123,7 +146,7 @@ export class Notes {
 
   // Open Trash or return to active notes without discarding edits silently.
   protected switchList(): void {
-    if (this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
     this.resetEditor();
     this.inTrash.update(value => !value);
     this.page.set(null);
@@ -133,13 +156,13 @@ export class Notes {
   // Move the saved note to Trash after confirming any draft can be discarded.
   protected trashNote(): void {
     const id = this.noteId();
-    if (id === null || this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
+    if (id === null || this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
 
     this.editorError.set('');
-    this.changingTrash.set(true);
+    this.changingNotes.set(true);
     this.editorRequest = this.service.moveToTrash(id).pipe(
       takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.changingTrash.set(false)),
+      finalize(() => this.changingNotes.set(false)),
     ).subscribe({
       next: () => {
         this.resetEditor();
@@ -151,12 +174,12 @@ export class Notes {
 
   // Return a note to the active list and refresh Trash.
   protected restoreNote(id: number): void {
-    if (this.changingTrash()) return;
+    if (this.changingNotes()) return;
     this.listError.set('');
-    this.changingTrash.set(true);
+    this.changingNotes.set(true);
     this.editorRequest = this.service.restore(id).pipe(
       takeUntilDestroyed(this.destroyRef),
-      finalize(() => this.changingTrash.set(false)),
+      finalize(() => this.changingNotes.set(false)),
     ).subscribe({
       next: () => this.loadPage(1),
       error: () => this.listError.set('Could not restore the note. It may have expired.'),
@@ -182,8 +205,10 @@ export class Notes {
   }
 
   // Add or remove tags in the draft. Save persists the changes.
-  protected addTag(): void {
-    const name = this.tagInput.value.trim();
+  protected addTag(value = this.tagInput.value): void {
+    const entered = value.trim();
+    const existing = this.page()?.tags?.find(tag => tag.name.toLowerCase() === entered.toLowerCase());
+    const name = existing?.name ?? entered;
     const tags = this.form.controls.tags.value;
     if (!name || tags.some(tag => tag.toLowerCase() === name.toLowerCase())) return;
 
@@ -195,9 +220,33 @@ export class Notes {
     this.form.controls.tags.setValue(this.form.controls.tags.value.filter(tag => tag !== name));
   }
 
+  // Apply the confirmed removal to the list and any open draft.
+  protected confirmTagDeletion(): void {
+    const tag = this.tagToDelete();
+    if (!tag || this.saving() || this.pinning() || this.opening() || this.changingNotes()) return;
+
+    this.tagToDelete.set(null);
+    this.tagError.set('');
+    this.changingNotes.set(true);
+    this.editorRequest = this.service.deleteTag(tag.id).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.changingNotes.set(false)),
+    ).subscribe({
+      next: () => {
+        this.page.update(page => page && { ...page, tags: page.tags?.filter(item => item.id !== tag.id) });
+        const keepTag = (name: string) => name.toLowerCase() !== tag.name.toLowerCase();
+        this.savedDraft.update(draft => ({ ...draft, tags: draft.tags.filter(keepTag) }));
+        this.form.controls.tags.setValue(this.form.controls.tags.value.filter(keepTag));
+        if (this.tagFilter() === tag.id) this.tagFilter.set(null);
+        this.loadPage(1);
+      },
+      error: () => this.tagError.set('Could not delete the tag. Try again.'),
+    });
+  }
+
   // Start a new draft.
   protected newNote(): void {
-    if (this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
     this.startDraft();
   }
 
@@ -212,7 +261,7 @@ export class Notes {
 
   // Open a saved note and discard stale network responses on selection changes.
   protected openNote(id: number): void {
-    if (this.saving() || this.pinning() || this.changingTrash() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingNotes() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
     this.startDraft();
     this.opening.set(true);
     this.editorRequest = this.service.open(id).pipe(
@@ -229,7 +278,7 @@ export class Notes {
 
   // Return to the list and clear the editor.
   protected closeEditor(): void {
-    if (this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
     this.resetEditor();
   }
 
@@ -247,12 +296,12 @@ export class Notes {
     if (!this.signedIn() || !this.editorOpen() || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
 
     event.preventDefault();
-    this.save();
+    if (!this.tagToDelete()) this.save();
   }
 
   // Save the draft and refresh the newest notes.
   protected save(): void {
-    if (this.saving() || this.pinning() || this.changingTrash() || this.opening() || !this.editorOpen()) return;
+    if (this.saving() || this.pinning() || this.changingNotes() || this.opening() || !this.editorOpen()) return;
 
     const draft = this.form.getRawValue();
     this.editorError.set('');
@@ -277,7 +326,7 @@ export class Notes {
   // Change list priority without replacing the open draft.
   protected togglePin(): void {
     const id = this.noteId();
-    if (id === null || this.saving() || this.pinning() || this.changingTrash()) return;
+    if (id === null || this.saving() || this.pinning() || this.changingNotes()) return;
 
     this.editorError.set('');
     this.pinning.set(true);

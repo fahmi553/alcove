@@ -1,0 +1,12 @@
+<p-dialog [header]="title()" [visible]="visible()" [modal]="true" [draggable]="false" [resizable]="false"
+  appendTo="body" styleClass="w-lg max-w-[calc(100%-2rem)]"
+  (visibleChange)="!$event && cancelled.emit()">
+  <p class="wrap-anywhere leading-relaxed">{{ message() }}</p>
+
+  <ng-template #footer>
+    <button pButton type="button" [outlined]="true" severity="secondary" (click)="cancelled.emit()">Cancel</button>
+    <button pButton type="button" [severity]="destructive() ? 'danger' : 'primary'" (click)="confirmed.emit()">
+      {{ confirmLabel() }}
+    </button>
+  </ng-template>
+</p-dialog>

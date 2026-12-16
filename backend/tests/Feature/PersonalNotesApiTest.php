@@ -41,6 +41,36 @@ class PersonalNotesApiTest extends TestCase
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $checklist['id']);
     }
 
+    public function test_deleting_workspace_tags_preserves_notes_and_is_scoped_to_the_owner(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $other = Workspace::createPersonalFor(User::factory()->create());
+        $foreign = $other->tags()->create(['name' => 'Travel', 'normalized_name' => 'travel']);
+        $unused = $workspace->tags()->create(['name' => 'Unused', 'normalized_name' => 'unused']);
+        $note = $workspace->notes()->create(['title' => 'Trip ideas', 'body' => 'Pack light.']);
+        $trashed = $workspace->notes()->create(['title' => 'Old itinerary', 'body' => '']);
+        $note->syncTagNames($workspace, ['Travel', 'Ideas']);
+        $trashed->syncTagNames($workspace, ['Travel']);
+        $trashed->delete();
+        $travel = $workspace->tags()->where('name', 'Travel')->firstOrFail();
+
+        $this->actingAs($owner, 'web')->getJson(self::NOTES)
+            ->assertJsonPath('tags.1.notes_count', 2)
+            ->assertJsonPath('tags.2.notes_count', 0);
+        $this->deleteJson(self::NOTES.'/tags/'.$foreign->id)->assertNotFound();
+        $this->deleteJson(self::NOTES.'/tags/'.$unused->id)->assertNoContent();
+        $this->deleteJson(self::NOTES.'/tags/'.$travel->id)->assertNoContent();
+
+        $this->assertDatabaseMissing('note_tag', ['tag_id' => $travel->id]);
+        $this->assertDatabaseHas('tags', ['id' => $foreign->id]);
+        $this->assertSoftDeleted($trashed);
+        $this->getJson(self::NOTES.'/'.$note->id)
+            ->assertJsonPath('data.body', 'Pack light.')
+            ->assertJsonCount(1, 'data.tags')
+            ->assertJsonPath('data.tags.0.name', 'Ideas');
+    }
+
     public function test_trash_hides_notes_from_search_and_restores_content_and_pinning(): void
     {
         $owner = User::factory()->create();

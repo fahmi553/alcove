@@ -3,6 +3,10 @@ export interface NoteTag {
   name: string;
 }
 
+export interface WorkspaceNoteTag extends NoteTag {
+  notes_count: number;
+}
+
 export interface NoteSummary {
   id: number;
   title: string;
@@ -25,5 +29,5 @@ export interface NoteDraft {
 export interface NotePage {
   data: (NoteSummary & { excerpt?: string; deleted_at?: string })[];
   meta: { current_page: number; last_page: number };
-  tags?: NoteTag[];
+  tags?: WorkspaceNoteTag[];
 }

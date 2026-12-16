@@ -80,9 +80,19 @@ class NoteController
             ->paginate(20)
             ->appends($filters);
 
-        $tags = $workspace->tags()->orderBy('normalized_name')->get(['id', 'name']);
+        $tags = $workspace->tags()->select(['id', 'name'])
+            ->withCount(['notes' => fn ($query) => $query->withTrashed()])
+            ->orderBy('normalized_name')->get();
 
         return NoteResource::collection($page)->additional(['tags' => $tags]);
+    }
+
+    // Delete the workspace tag and let the foreign key remove its note links.
+    public function destroyTag(Request $request, string $tag): Response
+    {
+        Workspace::personalFor($request->user())->tags()->findOrFail($tag)->delete();
+
+        return response()->noContent();
     }
 
     // Create a note in the signed-in user's personal workspace.

@@ -28,6 +28,11 @@ export class NoteService {
     return this.http.post<void>(`${this.url}/${id}/restore`, null, { headers: this.headers });
   }
 
+  // Remove a saved tag from the personal workspace.
+  deleteTag(id: number) {
+    return this.http.delete<void>(`${this.url}/tags/${id}`, { headers: this.headers });
+  }
+
   // Fetch the full note for the editor.
   open(id: number) {
     return this.http.get<{ data: Note }>(`${this.url}/${id}`, { headers: this.headers });
