@@ -1,0 +1,50 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Models\Workspace;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PersonalTasksApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const TASKS = '/api/v1/workspaces/personal/tasks';
+
+    public function test_owner_can_create_rename_complete_reopen_and_delete_a_task(): void
+    {
+        $owner = User::factory()->create();
+        Workspace::createPersonalFor($owner);
+        $this->actingAs($owner, 'web');
+
+        $this->postJson(self::TASKS, ['title' => '   '])->assertUnprocessable();
+        $id = $this->postJson(self::TASKS, ['title' => 'Renew passport'])
+            ->assertCreated()->assertJsonPath('data.completed', false)->json('data.id');
+        $path = self::TASKS.'/'.$id;
+        $this->patchJson($path, ['title' => 'Renew my passport'])
+            ->assertOk()->assertJsonPath('data.title', 'Renew my passport');
+        $this->patchJson($path, ['completed' => true])->assertOk()->assertJsonPath('data.completed', true);
+        $this->patchJson($path, ['completed' => false])->assertOk()->assertJsonPath('data.completed', false);
+        $this->getJson(self::TASKS)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $id);
+        $this->deleteJson($path)->assertNoContent();
+        $this->getJson(self::TASKS)->assertJsonCount(0, 'data');
+    }
+
+    public function test_tasks_require_authentication_and_do_not_cross_workspaces(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $other = User::factory()->create();
+        Workspace::createPersonalFor($other);
+        $task = $workspace->tasks()->create(['title' => 'Private task']);
+        $path = self::TASKS.'/'.$task->id;
+
+        $this->getJson(self::TASKS)->assertUnauthorized();
+        $this->actingAs($other, 'web')->getJson(self::TASKS)->assertJsonCount(0, 'data');
+        $this->patchJson($path, ['completed' => true])->assertNotFound();
+        $this->deleteJson($path)->assertNotFound();
+        $this->assertDatabaseHas('tasks', ['id' => $task->id, 'completed' => false]);
+    }
+}

@@ -21,6 +21,12 @@ class Workspace extends Model
         return $this->hasMany(Note::class);
     }
 
+    // Tasks stored in this workspace.
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(Task::class);
+    }
+
     // Tags available within this workspace.
     public function tags(): HasMany
     {

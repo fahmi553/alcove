@@ -1,0 +1,26 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import type { Task } from '../../model/task.model';
+
+@Injectable({ providedIn: 'root' })
+export class TaskService {
+  private readonly http = inject(HttpClient);
+  private readonly url = '/api/v1/workspaces/personal/tasks';
+  private readonly options = { headers: { Accept: 'application/json' } };
+
+  list() {
+    return this.http.get<{ data: Task[] }>(this.url, this.options);
+  }
+
+  create(title: string) {
+    return this.http.post<{ data: Task }>(this.url, { title }, this.options);
+  }
+
+  update(id: number, changes: Partial<Pick<Task, 'title' | 'completed'>>) {
+    return this.http.patch<{ data: Task }>(`${this.url}/${id}`, changes, this.options);
+  }
+
+  delete(id: number) {
+    return this.http.delete<void>(`${this.url}/${id}`, this.options);
+  }
+}

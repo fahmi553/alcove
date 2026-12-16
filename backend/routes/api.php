@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use App\Http\Controllers\Api\V1\NoteController;
+use App\Http\Controllers\Api\V1\TaskController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -23,6 +24,12 @@ Route::post('/v1/logout', [AuthController::class, 'logout'])
     ->middleware('auth:sanctum');
 Route::get('/v1/workspaces/personal', [WorkspaceController::class, 'personal'])
     ->middleware('auth:sanctum');
+Route::prefix('/v1/workspaces/personal/tasks')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [TaskController::class, 'index']);
+    Route::post('/', [TaskController::class, 'store']);
+    Route::patch('/{task}', [TaskController::class, 'update'])->whereNumber('task');
+    Route::delete('/{task}', [TaskController::class, 'destroy'])->whereNumber('task');
+});
 Route::prefix('/v1/workspaces/personal/notes')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [NoteController::class, 'index']);
     Route::post('/', [NoteController::class, 'store']);

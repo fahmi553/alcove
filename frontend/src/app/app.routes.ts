@@ -3,6 +3,10 @@ import { unsavedChangesGuard } from './core/guards/unsaved-changes';
 
 export const routes: Routes = [
   {
+    path: 'workspaces/personal/tasks',
+    loadComponent: () => import('./features/tasks/tasks').then((m) => m.Tasks),
+  },
+  {
     path: 'workspaces/personal/notes',
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () => import('./features/notes/notes').then((m) => m.Notes),
