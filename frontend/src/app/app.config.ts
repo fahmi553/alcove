@@ -25,6 +25,7 @@ export const appConfig: ApplicationConfig = {
       theme: {
         preset: definePreset(Aura, {
           semantic: {
+            // Map PrimeNG controls to the same theme colors as the app shell.
             primary: {
               50: '{violet.50}',
               100: '{violet.100}',
@@ -37,6 +38,24 @@ export const appConfig: ApplicationConfig = {
               800: '{violet.800}',
               900: '{violet.900}',
               950: '{violet.950}',
+              color: 'var(--alcove-accent)',
+              contrastColor: 'var(--alcove-on-accent)',
+              hoverColor: 'var(--alcove-accent-hover)',
+              activeColor: 'var(--alcove-accent-hover)',
+            },
+            text: {
+              color: 'var(--alcove-text)',
+              mutedColor: 'var(--alcove-muted)',
+            },
+            formField: {
+              background: 'var(--alcove-field)',
+              color: 'var(--alcove-text)',
+              placeholderColor: 'var(--alcove-muted)',
+            },
+            overlay: {
+              select: { background: 'var(--alcove-surface)', borderColor: 'var(--alcove-border)' },
+              popover: { background: 'var(--alcove-surface)', borderColor: 'var(--alcove-border)' },
+              modal: { background: 'var(--alcove-surface)', borderColor: 'var(--alcove-border)' },
             },
           },
         }),

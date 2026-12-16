@@ -15,27 +15,37 @@ body {
     font-family: system-ui, sans-serif;
 }
 
-/* Alcove shell theme */
+/* Alcove brand palette and light theme */
 :root {
     color-scheme: light;
-    --alcove-canvas: #f8f6fc;
+    --alcove-brand-near-black: #100d15;
+    --alcove-brand-deep-plum: #1b1524;
+    --alcove-brand-violet: #6425c9;
+    --alcove-brand-lavender: #cfaafe;
+    --alcove-brand-lilac-white: #f8f6fc;
+
+    --alcove-canvas: var(--alcove-brand-lilac-white);
     --alcove-surface: #ffffff;
-    --alcove-text: #1a1225;
+    --alcove-field: var(--alcove-surface);
+    --alcove-text: var(--alcove-brand-near-black);
     --alcove-muted: #61556d;
     --alcove-border: #e4ddef;
-    --alcove-accent: #6425c9;
+    --alcove-accent: var(--alcove-brand-violet);
+    --alcove-on-accent: var(--alcove-brand-lilac-white);
     --alcove-accent-hover: #5018a8;
     --alcove-error: #8f1627;
 }
 
 :root.app-dark {
     color-scheme: dark;
-    --alcove-canvas: #100d15;
-    --alcove-surface: #1b1524;
-    --alcove-text: #f6efff;
+    --alcove-canvas: var(--alcove-brand-near-black);
+    --alcove-surface: var(--alcove-brand-deep-plum);
+    --alcove-field: var(--alcove-canvas);
+    --alcove-text: var(--alcove-brand-lilac-white);
     --alcove-muted: #c0b1d0;
     --alcove-border: #392b4a;
-    --alcove-accent: #cfaafe;
+    --alcove-accent: var(--alcove-brand-lavender);
+    --alcove-on-accent: var(--alcove-brand-near-black);
     --alcove-accent-hover: #e0cbff;
     --alcove-error: #ffadb9;
 }
