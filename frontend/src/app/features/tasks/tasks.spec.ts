@@ -53,6 +53,43 @@ describe('Personal tasks', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it('confirms before completing a repeating task with an open step', async () => {
+    const task: Task = {
+      id: 1, title: 'Take out the bins', completed: false, due_date: '2026-12-21',
+      source_note_id: null, priority: 'medium', repeat_mode: 'weekly_fixed',
+      steps: [{ id: 5, title: 'Check recycling', completed: false }],
+    };
+    const update = vi.fn(() => of({ data: { ...task, completed: true } }));
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [
+        provideRouter([]),
+        { provide: TaskService, useValue: { list: () => of({ data: [task] }), update } },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const confirmation = TestBed.inject(Confirmation);
+    const complete = () => page.querySelector<HTMLButtonElement>('[aria-label="Complete Take out the bins"]')!.click();
+
+    complete();
+    expect(confirmation.request()?.message).toContain('1 step is still open.');
+    expect(confirmation.request()?.message).toContain('next occurrence');
+    confirmation.respond(false);
+    await Promise.resolve();
+    expect(update).not.toHaveBeenCalled();
+
+    complete();
+    confirmation.respond(true);
+    await Promise.resolve();
+    await fixture.whenStable();
+    expect(update).toHaveBeenCalledOnce();
+    const completed = page.querySelector('[aria-labelledby="completed-tasks"]');
+    expect(completed?.textContent).toContain('0 of 1 done');
+  });
+
   it('adds the next occurrence on completion and removes it on reopen', async () => {
     const task: Task = {
       id: 1, title: 'Take out the bins', completed: false, due_date: '2026-12-21',

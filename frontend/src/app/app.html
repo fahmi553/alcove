@@ -16,6 +16,7 @@
 @defer (when confirmation.request() !== null) {
   <app-confirmation-dialog [visible]="confirmation.request() !== null"
     [title]="confirmation.request()?.title ?? ''" [message]="confirmation.request()?.message ?? ''"
-    [confirmLabel]="confirmation.request()?.confirmLabel ?? ''" [destructive]="true"
+    [confirmLabel]="confirmation.request()?.confirmLabel ?? ''"
+    [destructive]="confirmation.request()?.destructive ?? true"
     (cancelled)="confirmation.respond(false)" (confirmed)="confirmation.respond(true)" />
 }

@@ -177,7 +177,22 @@ export class Tasks {
     }, 'Could not save the task. Try again.');
   }
 
-  protected toggle(task: Task): void {
+  protected async toggle(task: Task): Promise<void> {
+    if (this.busy()) return;
+
+    const unfinished = task.steps.length - (this.completedSteps().get(task.id) ?? 0);
+    if (!task.completed && unfinished > 0) {
+      const count = unfinished === 1 ? '1 step is still open.' : `${unfinished} steps are still open.`;
+      const confirmed = await this.confirmation.ask({
+        title: 'Complete this task?',
+        message: `${count} Completing the task leaves unfinished steps unchecked.`
+          + (task.repeat_mode ? ' If the next occurrence hasn’t been scheduled yet, completing this task schedules it.' : ''),
+        confirmLabel: 'Complete task',
+        destructive: false,
+      });
+      if (!confirmed || this.destroyRef.destroyed) return;
+    }
+
     const changes = {
       completed: !task.completed,
       ...(!task.completed && task.repeat_mode ? { completed_on: this.today() } : {}),
