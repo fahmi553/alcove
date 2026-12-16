@@ -21,6 +21,12 @@ class Workspace extends Model
         return $this->hasMany(Note::class);
     }
 
+    // Tags available within this workspace.
+    public function tags(): HasMany
+    {
+        return $this->hasMany(Tag::class);
+    }
+
     // Provision the owner's private workspace during registration.
     public static function createPersonalFor(User $owner): self
     {

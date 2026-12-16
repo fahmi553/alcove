@@ -10,7 +10,7 @@ import { UnsavedChanges } from '../../core/guards/unsaved-changes';
 import { NoteService } from '../../core/services/note-service';
 import type { Note, NoteDraft, NotePage } from '../../model/note.model';
 
-const emptyDraft: NoteDraft = { title: '', body: '' };
+const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 
 @Component({
   imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule],
@@ -30,6 +30,8 @@ export class Notes {
   protected readonly page = signal<NotePage | null>(null);
   protected readonly searchInput = new FormControl('', { nonNullable: true });
   protected readonly search = signal('');
+  protected readonly tagFilter = signal<number | null>(null);
+  protected readonly tagInput = new FormControl('', { nonNullable: true });
   protected readonly inTrash = signal(false);
   protected readonly changingTrash = signal(false);
   protected readonly editorOpen = signal(false);
@@ -44,6 +46,7 @@ export class Notes {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     title: ['', Validators.required],
     body: [''],
+    tags: new FormControl<string[]>([], { nonNullable: true }),
   });
   private readonly savedDraft = signal(emptyDraft);
   private readonly draft = toSignal(this.form.valueChanges, { initialValue: emptyDraft });
@@ -52,7 +55,9 @@ export class Notes {
 
     const saved = this.savedDraft();
     const draft = this.draft();
-    return draft.title !== saved.title || draft.body !== saved.body;
+    const tags = draft.tags ?? [];
+    return draft.title !== saved.title || draft.body !== saved.body
+      || tags.length !== saved.tags.length || tags.some((tag, index) => tag !== saved.tags[index]);
   });
 
   // Load private data only after the session is confirmed.
@@ -79,6 +84,7 @@ export class Notes {
       this.page.set(null);
       this.searchInput.reset();
       this.search.set('');
+      this.tagFilter.set(null);
       this.inTrash.set(false);
       this.resetEditor();
     });
@@ -89,7 +95,9 @@ export class Notes {
     this.listRequest?.unsubscribe();
     this.listError.set('');
     this.listing.set(true);
-    const request = this.inTrash() ? this.service.listTrash(page) : this.service.list(page, this.search());
+    const request = this.inTrash()
+      ? this.service.listTrash(page)
+      : this.service.list(page, this.search(), this.tagFilter());
     this.listRequest = request.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.listing.set(false)),
@@ -151,6 +159,26 @@ export class Notes {
   protected clearSearch(): void {
     this.searchInput.reset();
     this.searchNotes('');
+  }
+
+  // Filter active notes by one workspace tag without replacing the draft.
+  protected filterByTag(value: string): void {
+    this.tagFilter.set(value ? Number(value) : null);
+    this.loadPage(1);
+  }
+
+  // Add or remove tags in the draft. Save persists the changes.
+  protected addTag(): void {
+    const name = this.tagInput.value.trim();
+    const tags = this.form.controls.tags.value;
+    if (!name || tags.some(tag => tag.toLowerCase() === name.toLowerCase())) return;
+
+    this.form.controls.tags.setValue([...tags, name]);
+    this.tagInput.reset();
+  }
+
+  protected removeTag(name: string): void {
+    this.form.controls.tags.setValue(this.form.controls.tags.value.filter(tag => tag !== name));
   }
 
   // Start a new draft.
@@ -253,10 +281,15 @@ export class Notes {
 
   // Replace editor values with the current server version.
   private loadDraft(note: Note | NoteDraft): void {
-    const draft = { title: note.title, body: note.body };
+    const draft = {
+      title: note.title,
+      body: note.body,
+      tags: 'id' in note ? note.tags.map(tag => tag.name) : note.tags,
+    };
     this.noteId.set('id' in note ? note.id : null);
     this.pinned.set('pinned' in note && note.pinned);
     this.savedDraft.set(draft);
     this.form.reset(draft);
+    this.tagInput.reset();
   }
 }

@@ -34,6 +34,20 @@
             }
           </div>
           </form>
+          @if (page()?.tags; as tags) {
+            @if (tags.length) {
+              <div class="grid gap-1 border-b border-[var(--alcove-border)] px-3 py-2 text-sm">
+                <label for="note-tag-filter">Filter by tag</label>
+                <select #tagSelect id="note-tag-filter" class="rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] px-2 py-2"
+                  [value]="tagFilter() ?? ''" (change)="filterByTag(tagSelect.value)">
+                  <option value="">All tags</option>
+                  @for (tag of tags; track tag.id) {
+                    <option [value]="tag.id">{{ tag.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+          }
         }
 
         @if (listError()) {
@@ -74,7 +88,7 @@
               </li>
             } @empty {
               <li class="px-2 py-3 text-sm text-[var(--alcove-muted)]">
-                {{ inTrash() ? 'Trash is empty.' : search() ? 'No notes match your search.' : 'No notes yet.' }}
+                {{ inTrash() ? 'Trash is empty.' : (search() || tagFilter()) ? 'No notes match your filters.' : 'No notes yet.' }}
               </li>
             }
           </ul>
@@ -125,6 +139,27 @@
                     <label for="note-body" class="sr-only">Note body</label>
                     <textarea id="note-body" formControlName="body" rows="12" placeholder="Write your note"
                       class="writing-area block w-full resize-y rounded-sm bg-transparent leading-relaxed"></textarea>
+                    <!-- Note Tags -->
+                    <div class="grid gap-2 border-t border-[var(--alcove-border)] pt-4">
+                      <label for="note-tag" class="text-sm font-semibold">Tags</label>
+                      @if (form.controls.tags.value.length) {
+                        <ul class="flex flex-wrap gap-2">
+                          @for (tag of form.controls.tags.value; track tag) {
+                            <li class="flex max-w-full items-center gap-2 rounded-lg bg-[var(--alcove-canvas)] px-2 text-sm">
+                              <span class="min-w-0 wrap-anywhere">{{ tag }}</span>
+                              <button type="button" class="py-2 underline" [attr.aria-label]="'Remove tag ' + tag"
+                                (click)="removeTag(tag)">Remove</button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                      <div class="flex flex-wrap gap-2">
+                        <input id="note-tag" [formControl]="tagInput" maxlength="255"
+                          class="writing-area min-w-0 flex-1 rounded-md border border-[var(--alcove-border)] px-3 py-2 text-sm"
+                          (keydown.enter)="$event.preventDefault(); addTag()" />
+                        <button pButton type="button" [disabled]="!tagInput.value.trim()" (click)="addTag()">Add tag</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </fieldset>

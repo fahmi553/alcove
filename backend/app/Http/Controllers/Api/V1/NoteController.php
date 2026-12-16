@@ -9,6 +9,7 @@ use App\Models\Workspace;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 class NoteController
 {
@@ -49,8 +50,11 @@ class NoteController
     // List pinned notes first, then order each group by last edit.
     public function index(Request $request): AnonymousResourceCollection
     {
-        $search = $request->validate(['q' => ['nullable', 'string']])['q'] ?? '';
-        $notes = Workspace::personalFor($request->user())->notes()
+        $filters = $request->validate(['q' => ['nullable', 'string'], 'tag' => ['sometimes', 'integer', 'min:1']]);
+        $search = $filters['q'] ?? '';
+        $workspace = Workspace::personalFor($request->user());
+        $notes = $workspace->notes()
+            ->with('tags:id,name')
             ->select(['id', 'title', 'pinned', 'updated_at'])
             ->selectRaw('substr(body, 1, 160) as excerpt');
 
@@ -63,20 +67,34 @@ class NoteController
             });
         }
 
+        if (isset($filters['tag'])) {
+            $notes->whereHas('tags', fn ($query) => $query
+                ->where('tags.workspace_id', $workspace->id)
+                ->whereKey($filters['tag']));
+        }
+
         $page = $notes
             ->orderByDesc('pinned')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate(20)
-            ->appends(['q' => $search]);
+            ->appends($filters);
 
-        return NoteResource::collection($page);
+        $tags = $workspace->tags()->orderBy('normalized_name')->get(['id', 'name']);
+
+        return NoteResource::collection($page)->additional(['tags' => $tags]);
     }
 
     // Create a note in the signed-in user's personal workspace.
     public function store(NoteRequest $request): NoteResource
     {
-        $note = Workspace::personalFor($request->user())->notes()->create($request->noteAttributes());
+        $workspace = Workspace::personalFor($request->user());
+        $note = DB::transaction(function () use ($workspace, $request): Note {
+            $note = $workspace->notes()->create($request->noteAttributes());
+            $note->syncTagNames($workspace, $request->validated('tags', []));
+
+            return $note->load('tags');
+        });
 
         return new NoteResource($note);
     }
@@ -84,20 +102,29 @@ class NoteController
     // Open a note scoped to the signed-in user's personal workspace.
     public function show(Request $request, string $note): NoteResource
     {
-        return new NoteResource(Workspace::personalFor($request->user())->notes()->findOrFail($note));
+        return new NoteResource(Workspace::personalFor($request->user())->notes()->with('tags')->findOrFail($note));
     }
 
     // Save edits without allowing a note to move between workspaces.
     public function update(NoteRequest $request, string $note): NoteResource
     {
-        $record = Workspace::personalFor($request->user())->notes()->findOrFail($note);
-        $attributes = $request->noteAttributes();
+        $workspace = Workspace::personalFor($request->user());
+        $record = DB::transaction(function () use ($workspace, $request, $note): Note {
+            $record = $workspace->notes()->lockForUpdate()->findOrFail($note);
+            $attributes = $request->noteAttributes();
+            $tags = $request->validated('tags');
 
-        if (array_keys($attributes) === ['pinned']) {
-            Note::withoutTimestamps(fn () => $record->update($attributes));
-        } else {
-            $record->update($attributes);
-        }
+            if ($tags === null && array_keys($attributes) === ['pinned']) {
+                Note::withoutTimestamps(fn () => $record->update($attributes));
+            } else {
+                $record->update($attributes);
+            }
+            if ($tags !== null) {
+                $record->syncTagNames($workspace, $tags);
+            }
+
+            return $record->load('tags');
+        });
 
         return new NoteResource($record);
     }

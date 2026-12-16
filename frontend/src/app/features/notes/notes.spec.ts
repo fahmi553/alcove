@@ -44,13 +44,13 @@ describe('Notes editor', () => {
       const first = shortcut();
       window.dispatchEvent(first);
       expect(first.defaultPrevented).toBe(true);
-      expect(save).toHaveBeenCalledWith(null, { title: 'Trip ideas', body: '' });
+      expect(save).toHaveBeenCalledWith(null, { title: 'Trip ideas', body: '', tags: [] });
       result.error(new Error('Save failed'));
       expect(changes.confirmDiscard()).toBe(false);
 
       result = new Subject<{ data: Note }>();
       window.dispatchEvent(shortcut());
-      result.next({ data: { id: 1, title: 'Trip ideas', body: '', pinned: false, updated_at: '2026-12-15T00:00:00Z' } });
+      result.next({ data: { id: 1, title: 'Trip ideas', body: '', tags: [], pinned: false, updated_at: '2026-12-15T00:00:00Z' } });
       result.complete();
       await fixture.whenStable();
       expect(changes.confirmDiscard()).toBe(true);

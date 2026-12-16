@@ -14,6 +14,33 @@ class PersonalNotesApiTest extends TestCase
 
     private const NOTES = '/api/v1/workspaces/personal/notes';
 
+    public function test_tags_are_reused_and_filtered_within_a_workspace(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $other = Workspace::createPersonalFor(User::factory()->create());
+        $foreign = $other->notes()->create(['title' => 'Travel budget', 'body' => '']);
+        $foreign->syncTagNames($other, ['Travel']);
+        $this->actingAs($owner, 'web');
+
+        $budget = $this->postJson(self::NOTES, ['title' => 'Travel budget', 'tags' => ['Travel', 'travel']])
+            ->assertCreated()->assertJsonCount(1, 'data.tags')->json('data');
+        $tag = $budget['tags'][0]['id'];
+        $checklist = $this->postJson(self::NOTES, ['title' => 'Packing list', 'tags' => ['TRAVEL']])
+            ->assertCreated()->assertJsonPath('data.tags.0.id', $tag)->json('data');
+        $workspace->notes()->create(['title' => 'Other budget', 'body' => '']);
+
+        $this->getJson(self::NOTES.'?q=budget&tag='.$tag)
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $budget['id'])
+            ->assertJsonCount(1, 'tags')->assertJsonPath('tags.0.name', 'Travel');
+        $this->getJson(self::NOTES.'?tag='.$foreign->tags()->firstOrFail()->id)
+            ->assertOk()->assertJsonCount(0, 'data');
+
+        $this->patchJson(self::NOTES.'/'.$budget['id'], ['tags' => []])->assertOk()->assertJsonCount(0, 'data.tags');
+        $this->getJson(self::NOTES.'?tag='.$tag)
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $checklist['id']);
+    }
+
     public function test_trash_hides_notes_from_search_and_restores_content_and_pinning(): void
     {
         $owner = User::factory()->create();

@@ -13,13 +13,15 @@ class NoteRequest extends FormRequest
             'title' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'string'] : ['required', 'string'],
             'body' => ['nullable', 'string'],
             'pinned' => $this->isMethod('PATCH') ? ['sometimes', 'boolean'] : ['prohibited'],
+            'tags' => ['sometimes', 'array', 'list'],
+            'tags.*' => ['required', 'string', 'max:255'],
         ];
     }
 
     // Represent an explicitly emptied body as plain text.
     public function noteAttributes(): array
     {
-        $attributes = $this->validated();
+        $attributes = $this->safe()->except(['tags']);
         if (array_key_exists('body', $attributes) || $this->isMethod('POST')) {
             $attributes['body'] ??= '';
         }

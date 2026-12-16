@@ -19,6 +19,7 @@ class NoteResource extends JsonResource
             'pinned' => $this->pinned,
             'updated_at' => $this->updated_at,
             'deleted_at' => $this->whenHas('deleted_at'),
+            'tags' => $this->whenLoaded('tags', fn () => $this->tags->map->only(['id', 'name'])->values()),
         ];
     }
 }
