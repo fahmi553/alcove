@@ -15,6 +15,6 @@ export interface NoteDraft {
 }
 
 export interface NotePage {
-  data: (NoteSummary & { excerpt: string })[];
+  data: (NoteSummary & { excerpt?: string; deleted_at?: string })[];
   meta: { current_page: number; last_page: number };
 }

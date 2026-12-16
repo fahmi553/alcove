@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Note;
 use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -12,6 +13,47 @@ class PersonalNotesApiTest extends TestCase
     use RefreshDatabase;
 
     private const NOTES = '/api/v1/workspaces/personal/notes';
+
+    public function test_trash_hides_notes_from_search_and_restores_content_and_pinning(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $note = $workspace->notes()->create(['title' => 'Trip ideas', 'body' => 'Pack light.', 'pinned' => true]);
+        $path = self::NOTES.'/'.$note->id;
+        $other = User::factory()->create();
+        Workspace::createPersonalFor($other);
+
+        $this->actingAs($other, 'web')->deleteJson($path)->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($owner, 'web')->deleteJson($path)->assertNoContent();
+        $this->getJson(self::NOTES.'?q=trip')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($path)->assertNotFound();
+        $this->getJson(self::NOTES.'/trash')->assertJsonPath('data.0.id', $note->id);
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($other, 'web')->postJson($path.'/restore')->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($owner, 'web')->postJson($path.'/restore')->assertNoContent();
+        $this->getJson($path)->assertJsonPath('data.body', 'Pack light.')->assertJsonPath('data.pinned', true);
+    }
+
+    public function test_expired_trash_is_hidden_and_pruned(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $expired = $workspace->notes()->create(['title' => 'Expired note', 'body' => '']);
+        $expired->delete();
+        $this->travel(30)->days();
+        $recent = $workspace->notes()->create(['title' => 'Recent note', 'body' => '']);
+        $recent->delete();
+
+        $this->actingAs($owner, 'web')->getJson(self::NOTES.'/trash')
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $recent->id);
+        $this->postJson(self::NOTES.'/'.$expired->id.'/restore')->assertNotFound();
+        $this->assertSame(1, (new Note)->pruneAll());
+        $this->assertDatabaseMissing('notes', ['id' => $expired->id]);
+        $this->assertSoftDeleted($recent);
+    }
 
     public function test_owner_can_create_open_and_update_a_note(): void
     {

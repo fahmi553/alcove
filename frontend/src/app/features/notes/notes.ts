@@ -30,6 +30,8 @@ export class Notes {
   protected readonly page = signal<NotePage | null>(null);
   protected readonly searchInput = new FormControl('', { nonNullable: true });
   protected readonly search = signal('');
+  protected readonly inTrash = signal(false);
+  protected readonly changingTrash = signal(false);
   protected readonly editorOpen = signal(false);
   protected readonly noteId = signal<number | null>(null);
   protected readonly listing = signal(false);
@@ -77,6 +79,7 @@ export class Notes {
       this.page.set(null);
       this.searchInput.reset();
       this.search.set('');
+      this.inTrash.set(false);
       this.resetEditor();
     });
   }
@@ -86,12 +89,55 @@ export class Notes {
     this.listRequest?.unsubscribe();
     this.listError.set('');
     this.listing.set(true);
-    this.listRequest = this.service.list(page, this.search()).pipe(
+    const request = this.inTrash() ? this.service.listTrash(page) : this.service.list(page, this.search());
+    this.listRequest = request.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.listing.set(false)),
     ).subscribe({
       next: result => this.page.set(result),
       error: () => this.listError.set('Could not load notes. Try again.'),
+    });
+  }
+
+  // Open Trash or return to active notes without discarding edits silently.
+  protected switchList(): void {
+    if (this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
+    this.resetEditor();
+    this.inTrash.update(value => !value);
+    this.page.set(null);
+    this.loadPage(1);
+  }
+
+  // Move the saved note to Trash after confirming any draft can be discarded.
+  protected trashNote(): void {
+    const id = this.noteId();
+    if (id === null || this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
+
+    this.editorError.set('');
+    this.changingTrash.set(true);
+    this.editorRequest = this.service.moveToTrash(id).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.changingTrash.set(false)),
+    ).subscribe({
+      next: () => {
+        this.resetEditor();
+        this.loadPage(1);
+      },
+      error: () => this.editorError.set('Could not move the note to Trash. Try again.'),
+    });
+  }
+
+  // Return a note to the active list and refresh Trash.
+  protected restoreNote(id: number): void {
+    if (this.changingTrash()) return;
+    this.listError.set('');
+    this.changingTrash.set(true);
+    this.editorRequest = this.service.restore(id).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.changingTrash.set(false)),
+    ).subscribe({
+      next: () => this.loadPage(1),
+      error: () => this.listError.set('Could not restore the note. It may have expired.'),
     });
   }
 
@@ -109,7 +155,7 @@ export class Notes {
 
   // Start a new draft.
   protected newNote(): void {
-    if (this.saving() || this.pinning() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
     this.startDraft();
   }
 
@@ -124,7 +170,7 @@ export class Notes {
 
   // Open a saved note and discard stale network responses on selection changes.
   protected openNote(id: number): void {
-    if (this.saving() || this.pinning() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingTrash() || this.noteId() === id || !this.unsavedChanges.confirmDiscard()) return;
     this.startDraft();
     this.opening.set(true);
     this.editorRequest = this.service.open(id).pipe(
@@ -141,7 +187,7 @@ export class Notes {
 
   // Return to the list and clear the editor.
   protected closeEditor(): void {
-    if (this.saving() || this.pinning() || !this.unsavedChanges.confirmDiscard()) return;
+    if (this.saving() || this.pinning() || this.changingTrash() || !this.unsavedChanges.confirmDiscard()) return;
     this.resetEditor();
   }
 
@@ -164,7 +210,7 @@ export class Notes {
 
   // Save the draft and refresh the newest notes.
   protected save(): void {
-    if (this.saving() || this.pinning() || this.opening() || !this.editorOpen()) return;
+    if (this.saving() || this.pinning() || this.changingTrash() || this.opening() || !this.editorOpen()) return;
 
     const draft = this.form.getRawValue();
     this.editorError.set('');
@@ -189,7 +235,7 @@ export class Notes {
   // Change list priority without replacing the open draft.
   protected togglePin(): void {
     const id = this.noteId();
-    if (id === null || this.saving() || this.pinning()) return;
+    if (id === null || this.saving() || this.pinning() || this.changingTrash()) return;
 
     this.editorError.set('');
     this.pinning.set(true);

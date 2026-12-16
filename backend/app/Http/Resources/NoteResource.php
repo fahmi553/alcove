@@ -18,6 +18,7 @@ class NoteResource extends JsonResource
             'excerpt' => $this->whenHas('excerpt', fn () => Str::squish($this->excerpt)),
             'pinned' => $this->pinned,
             'updated_at' => $this->updated_at,
+            'deleted_at' => $this->whenHas('deleted_at'),
         ];
     }
 }

@@ -14,6 +14,19 @@ export class NoteService {
     return this.http.get<NotePage>(this.url, { headers: this.headers, params });
   }
 
+  // Browse notes that can still be restored.
+  listTrash(page: number) {
+    return this.http.get<NotePage>(`${this.url}/trash`, { headers: this.headers, params: { page } });
+  }
+
+  moveToTrash(id: number) {
+    return this.http.delete<void>(`${this.url}/${id}`, { headers: this.headers });
+  }
+
+  restore(id: number) {
+    return this.http.post<void>(`${this.url}/${id}/restore`, null, { headers: this.headers });
+  }
+
   // Fetch the full note for the editor.
   open(id: number) {
     return this.http.get<{ data: Note }>(`${this.url}/${id}`, { headers: this.headers });

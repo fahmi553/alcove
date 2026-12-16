@@ -12,11 +12,18 @@
       <div class="min-w-0 bg-[var(--alcove-surface)] lg:block lg:border-r lg:border-[var(--alcove-border)]"
         [class.hidden]="editorOpen()">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--alcove-border)] px-3 py-3">
-          <h3 class="text-sm font-semibold">All notes</h3>
-          <button pButton type="button" [disabled]="saving() || pinning()" (click)="newNote()">New note</button>
+          <h3 class="text-sm font-semibold">{{ inTrash() ? 'Trash' : 'All notes' }}</h3>
+          @if (!inTrash()) {
+            <button pButton type="button" [disabled]="saving() || pinning() || changingTrash()" (click)="newNote()">New note</button>
+          }
+          <button type="button" class="py-2 text-sm underline" [disabled]="saving() || pinning() || changingTrash()"
+            (click)="switchList()">{{ inTrash() ? 'Back to all notes' : 'Trash' }}</button>
         </div>
 
-        <form class="grid gap-2 border-b border-[var(--alcove-border)] p-3" (submit)="$event.preventDefault(); searchNotes(searchInput.value)">
+        @if (inTrash()) {
+          <p class="px-3 py-3 text-sm text-[var(--alcove-muted)]">Notes can be restored for 30 days.</p>
+        } @else {
+          <form class="grid gap-2 border-b border-[var(--alcove-border)] p-3" (submit)="$event.preventDefault(); searchNotes(searchInput.value)">
           <label for="note-search" class="sr-only">Search notes</label>
           <input id="note-search" type="search" placeholder="Search notes" [formControl]="searchInput"
             class="writing-area min-w-0 rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] px-3 py-2 text-sm" />
@@ -26,7 +33,8 @@
               <button type="button" class="py-2 underline" (click)="clearSearch()">Clear search</button>
             }
           </div>
-        </form>
+          </form>
+        }
 
         @if (listError()) {
           <div class="px-3 py-2">
@@ -40,9 +48,16 @@
           <ul class="space-y-1 px-2 py-2">
             @for (note of current.data; track note.id) {
               <li>
+                @if (inTrash()) {
+                  <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                    <span class="min-w-0 wrap-anywhere text-sm font-semibold">{{ note.title }}</span>
+                    <button type="button" class="py-2 text-sm underline" [attr.aria-label]="'Restore ' + note.title"
+                      [disabled]="changingTrash()" (click)="restoreNote(note.id)">Restore</button>
+                  </div>
+                } @else {
                 <button type="button" class="note-option w-full rounded-lg border border-transparent px-3 py-3 text-left"
                   [attr.aria-current]="note.id === noteId() ? 'true' : null"
-                  [disabled]="saving() || pinning()" (click)="openNote(note.id)">
+                  [disabled]="saving() || pinning() || changingTrash()" (click)="openNote(note.id)">
                   <span class="block wrap-anywhere text-sm font-semibold">
                     @if (note.pinned) {
                       <span class="sr-only">Pinned: </span>
@@ -55,10 +70,11 @@
                   }
                   <span class="mt-1 block text-xs text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
                 </button>
+                }
               </li>
             } @empty {
               <li class="px-2 py-3 text-sm text-[var(--alcove-muted)]">
-                {{ search() ? 'No notes match your search.' : 'No notes yet.' }}
+                {{ inTrash() ? 'Trash is empty.' : search() ? 'No notes match your search.' : 'No notes yet.' }}
               </li>
             }
           </ul>
@@ -79,17 +95,19 @@
         [class.hidden]="!editorOpen()">
         @if (editorOpen()) {
           <button type="button" class="mx-4 mt-3 py-2 text-sm text-[var(--alcove-accent)] underline lg:hidden"
-            [disabled]="saving() || pinning()" (click)="closeEditor()">Back to notes</button>
+            [disabled]="saving() || pinning() || changingTrash()" (click)="closeEditor()">Back to notes</button>
           @if (opening()) {
             <p class="px-4 py-6 sm:px-8" role="status">Opening note…</p>
           } @else {
             <form [formGroup]="form" (ngSubmit)="save()">
-              <fieldset class="min-w-0" [disabled]="saving()">
-                <div class="flex min-h-16 items-center justify-end gap-3 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 sm:px-6">
+              <fieldset class="min-w-0" [disabled]="saving() || changingTrash()">
+                <div class="flex min-h-16 flex-wrap items-center justify-end gap-3 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 sm:px-6">
                   @if (hasUnsavedChanges()) {
                     <span class="mr-auto text-sm text-[var(--alcove-muted)]">Unsaved changes</span>
                   }
                   @if (noteId() !== null) {
+                    <button type="button" class="py-2 text-[var(--alcove-error)] underline" [disabled]="pinning()"
+                      (click)="trashNote()">Move to Trash</button>
                     <button pButton type="button" [disabled]="pinning()" (click)="togglePin()">
                       {{ pinned() ? 'Unpin' : 'Pin to top' }}
                     </button>
@@ -112,7 +130,7 @@
               </fieldset>
             </form>
           }
-        } @else {
+        } @else if (!inTrash()) {
           <p class="px-4 py-8 text-[var(--alcove-muted)] sm:px-8">Open a note or create a new one.</p>
         }
       </div>
