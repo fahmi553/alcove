@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 
 class TaskRequest extends FormRequest
 {
-    // Validate task edits and allow Quick Add to use the default priority.
+    // Validate task changes and allow title-only creation with the default priority.
     public function rules(): array
     {
         return [

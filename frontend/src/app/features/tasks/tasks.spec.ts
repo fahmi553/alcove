@@ -57,7 +57,7 @@ describe('Personal tasks', () => {
     expect(titles()).toEqual(['Dated high', 'Undated high', 'Dated low']);
   });
 
-  it('carries Quick Add text into More options and saves the task with a due date', async () => {
+  it('opens creation with Add task and saves a due date before creating', async () => {
     const task: Task = {
       id: 1, title: 'Renew passport', completed: false, in_progress: false, due_date: '2026-12-21',
       source_note_id: null, priority: 'medium', repeat_mode: null, steps: [],
@@ -71,14 +71,16 @@ describe('Personal tasks', () => {
     const fixture = TestBed.createComponent(Tasks);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    const quickTitle = page.querySelector<HTMLInputElement>('#new-task')!;
-    quickTitle.value = task.title;
-    quickTitle.dispatchEvent(new Event('input'));
-    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'More options')!.click();
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add task')!.click();
     await fixture.whenStable();
 
-    expect(page.querySelector<HTMLInputElement>('#rename-task')?.value).toBe(task.title);
+    const title = page.querySelector<HTMLInputElement>('#rename-task')!;
+    expect(title.value).toBe('');
+    expect(title.required).toBe(true);
+    expect(page.querySelector('label[for="rename-task"]')?.textContent).toContain('*');
     expect(create).not.toHaveBeenCalled();
+    title.value = task.title;
+    title.dispatchEvent(new Event('input'));
     const date = page.querySelector<HTMLInputElement>('#task-due-date')!;
     date.value = task.due_date!;
     date.dispatchEvent(new Event('input'));
@@ -90,7 +92,7 @@ describe('Personal tasks', () => {
     expect(page.querySelector('[aria-labelledby="open-tasks"] time')?.getAttribute('datetime')).toBe(task.due_date);
   });
 
-  it('moves a board card and confirms completion when a step is still open', async () => {
+  it('shows in-progress status in the list and confirms completion from the row menu', async () => {
     let task: Task = {
       id: 1, title: 'Renew passport', completed: false, in_progress: false, due_date: null,
       source_note_id: null, priority: 'medium', repeat_mode: null,
@@ -108,23 +110,21 @@ describe('Personal tasks', () => {
     const fixture = TestBed.createComponent(Tasks);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Board')!.click();
-    await fixture.whenStable();
-    const column = (status: string) => page.querySelector(`[aria-labelledby="board-${status}"]`);
+    const openList = () => page.querySelector('[aria-labelledby="open-tasks"]');
     const move = async (label: string) => {
-      page.querySelector<HTMLButtonElement>('[aria-label="Move Renew passport"]')!.click();
+      page.querySelector<HTMLButtonElement>('[aria-label="Actions for Renew passport"]')!.click();
       await fixture.whenStable();
       Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"] a'))
         .find(item => item.textContent?.trim() === label)!.click();
       await fixture.whenStable();
     };
 
-    expect(column('todo')?.textContent).toContain(task.title);
-    await move('In progress');
+    expect(openList()?.textContent).toContain(task.title);
+    await move('Mark in progress');
     expect(update).toHaveBeenCalledWith(1, { completed: false, in_progress: true });
-    expect(column('in-progress')?.textContent).toContain(task.title);
+    expect(openList()?.textContent).toContain('In progress');
 
-    await move('Done');
+    await move('Complete task');
     const confirmation = TestBed.inject(Confirmation);
     expect(confirmation.request()?.title).toBe('Complete this task?');
     expect(update).toHaveBeenCalledTimes(1);
@@ -132,7 +132,7 @@ describe('Personal tasks', () => {
     await Promise.resolve();
     await fixture.whenStable();
     expect(update).toHaveBeenLastCalledWith(1, { completed: true, in_progress: false });
-    expect(column('done')?.textContent).toContain(task.title);
+    expect(page.querySelector('[aria-labelledby="completed-tasks"]')?.textContent).toContain(task.title);
   });
 
   it('adds and completes a step while leaving the parent task open', async () => {
@@ -363,12 +363,16 @@ describe('Personal tasks', () => {
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
 
-    const title = page.querySelector<HTMLInputElement>('#new-task')!;
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Add task')!.click();
+    await fixture.whenStable();
+    const title = page.querySelector<HTMLInputElement>('#rename-task')!;
     title.value = entry.title;
     title.dispatchEvent(new Event('input'));
     title.form!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
-    expect(create).toHaveBeenCalledWith(entry.title);
+    expect(create).toHaveBeenCalledWith(entry.title, undefined, {
+      due_date: null, priority: 'medium', repeat_mode: null,
+    });
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain(entry.title);
     expect(page.textContent).toContain('Medium priority');
 

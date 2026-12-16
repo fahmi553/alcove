@@ -1,7 +1,7 @@
 export const taskPriorities = ['high', 'medium', 'low'] as const;
 export type TaskPriority = (typeof taskPriorities)[number];
 export type TaskRepeat = 'weekly_fixed' | 'weekly_after_completion';
-export type TaskBoardStatus = 'todo' | 'in-progress' | 'done';
+export type TaskStatus = 'todo' | 'in-progress' | 'done';
 
 export interface TaskStep {
   id: number;

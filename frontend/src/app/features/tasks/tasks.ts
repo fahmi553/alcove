@@ -13,16 +13,16 @@ import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
-import { taskPriorities, type Task, type TaskBoardStatus, type TaskPriority, type TaskRepeat, type TaskStep } from '../../model/task.model';
+import { taskPriorities, type Task, type TaskPriority, type TaskRepeat, type TaskStatus, type TaskStep } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { Dropdown } from '../../shared/dropdown/dropdown';
 
 type TaskSort = 'date' | 'priority';
 
-const boardColumns = [
-  { status: 'todo', label: 'To do' },
-  { status: 'in-progress', label: 'In progress' },
-  { status: 'done', label: 'Done' },
+const statusActions = [
+  { status: 'todo', label: 'Move to To do' },
+  { status: 'in-progress', label: 'Mark in progress' },
+  { status: 'done', label: 'Complete task' },
 ] as const;
 
 @Component({
@@ -60,7 +60,6 @@ export class Tasks {
   protected readonly completedSteps = computed(() => new Map(
     this.tasks().map(task => [task.id, task.steps.filter(step => step.completed).length]),
   ));
-  protected readonly newTitle = new FormControl('', { nonNullable: true });
   protected readonly editTitle = new FormControl('', { nonNullable: true });
   protected readonly editDueDate = new FormControl('', { nonNullable: true });
   protected readonly priorities = taskPriorities.map(value => ({
@@ -83,30 +82,24 @@ export class Tasks {
   protected readonly creating = signal(false);
   protected readonly detailsOpen = computed(() => this.creating() || this.editingId() !== null);
   protected readonly editingTask = computed(() => this.tasks().find(task => task.id === this.editingId()));
-  protected readonly listActions = computed(() => new Map(this.tasks().map(task => [task.id, [{
-    label: 'Delete task',
-    icon: 'pi pi-trash',
-    command: () => this.remove(task),
-  }] satisfies MenuItem[]])));
+  protected readonly listActions = computed(() => new Map(this.tasks().map(task => {
+    const status = this.taskStatus(task);
+    const moves = statusActions.filter(target => target.status !== status).map((target): MenuItem => ({
+      label: target.label,
+      command: () => this.moveTask(task, target.status),
+    }));
+    return [task.id, [
+      ...moves,
+      { separator: true },
+      { label: 'Delete task', icon: 'pi pi-trash', command: () => this.remove(task) },
+    ] satisfies MenuItem[]] as const;
+  })));
   protected readonly busy = signal(false);
   protected readonly loaded = signal(false);
   protected readonly error = signal('');
   protected readonly feedback = signal('');
-  protected readonly views = ['All', 'Today', 'Upcoming', 'Board'] as const;
+  protected readonly views = ['All', 'Today', 'Upcoming'] as const;
   protected readonly view = signal<(typeof this.views)[number]>('All');
-  protected readonly board = computed(() => {
-    const tasks = this.sortedTasks();
-    return boardColumns.map(column => ({
-      ...column,
-      cards: tasks.filter(task => this.boardStatus(task) === column.status).map(task => ({
-        task,
-        moves: boardColumns.filter(target => target.status !== column.status).map((target): MenuItem => ({
-          label: target.label,
-          command: () => this.moveTask(task, target.status),
-        })),
-      })),
-    }));
-  });
   // Refresh at local midnight so an open Tasks page follows the calendar day.
   protected readonly today = toSignal(defer(() => {
     const midnight = new Date();
@@ -141,7 +134,6 @@ export class Tasks {
         this.sortControl.reset();
         this.error.set('');
         this.feedback.set('');
-        this.newTitle.reset();
         this.cancelEdit();
       }
     });
@@ -152,16 +144,6 @@ export class Tasks {
       this.tasks.set(data);
       this.loaded.set(true);
     }, 'Could not load tasks. Try again.');
-  }
-
-  protected add(): void {
-    const title = this.newTitle.value.trim();
-    if (!title) return;
-
-    this.run(this.service.create(title), ({ data }) => {
-      this.tasks.update(tasks => [...tasks, data]);
-      this.newTitle.reset();
-    }, 'Could not add the task. Try again.');
   }
 
   protected startEdit(task: Task): void {
@@ -181,7 +163,7 @@ export class Tasks {
 
   protected startCreate(): void {
     this.error.set('');
-    this.editTitle.setValue(this.newTitle.value);
+    this.editTitle.reset();
     this.noteSearch.reset();
     this.creating.set(true);
   }
@@ -237,7 +219,6 @@ export class Tasks {
         repeat_mode: repeatMode,
       }), ({ data }) => {
         this.tasks.update(tasks => [...tasks, data]);
-        this.newTitle.reset();
         this.cancelEdit();
       }, 'Could not add the task. Try again.');
       return;
@@ -261,13 +242,13 @@ export class Tasks {
     void this.moveTask(task, task.completed ? 'todo' : 'done');
   }
 
-  private boardStatus(task: Task): TaskBoardStatus {
+  private taskStatus(task: Task): TaskStatus {
     return task.completed ? 'done' : task.in_progress ? 'in-progress' : 'todo';
   }
 
-  // List controls and board moves use the same completion rules.
-  private async moveTask(task: Task, target: TaskBoardStatus): Promise<void> {
-    if (this.busy() || target === this.boardStatus(task)) return;
+  // The row button and status menu use the same completion rules.
+  private async moveTask(task: Task, target: TaskStatus): Promise<void> {
+    if (this.busy() || target === this.taskStatus(task)) return;
 
     const unfinished = task.steps.length - (this.completedSteps().get(task.id) ?? 0);
     const completed = target === 'done';
