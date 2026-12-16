@@ -5,11 +5,66 @@ import { of, Subject } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
 import { NoteService } from '../../core/services/note-service';
+import { TaskService } from '../../core/services/task-service';
 import type { Note } from '../../model/note.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { Notes } from './notes';
 
 describe('Notes editor', () => {
+  const createTask = vi.fn();
+
+  beforeEach(() => {
+    createTask.mockReset();
+    TestBed.configureTestingModule({
+      providers: [{ provide: TaskService, useValue: { create: createTask } }],
+    });
+  });
+
+  it('reviews selected text before creating a task linked to the note', async () => {
+    const note: Note = {
+      id: 7, title: 'Trip plans', body: 'Renew passport before Friday',
+      tags: [], pinned: false, updated_at: '2026-12-16T00:00:00Z',
+    };
+    createTask.mockReturnValue(of({ data: { id: 3, source_note_id: 7 } }));
+    TestBed.configureTestingModule({
+      imports: [Notes],
+      providers: [
+        provideRouter([]),
+        {
+          provide: NoteService,
+          useValue: {
+            list: () => of({ data: [note], meta: { current_page: 1, last_page: 1 } }),
+            open: () => of({ data: note }),
+          },
+        },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Notes);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    page.querySelector<HTMLButtonElement>('.note-option')!.click();
+    await fixture.whenStable();
+
+    const surface = page.querySelector<HTMLElement & { editor: Editor }>('.alcove-markdown')!;
+    surface.editor.commands.setTextSelection({ from: 1, to: 15 });
+    await fixture.whenStable();
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Create task')!.click();
+    await fixture.whenStable();
+
+    const title = page.querySelector<HTMLInputElement>('#note-task-title')!;
+    expect(title.value).toBe('Renew passport');
+    expect(createTask).not.toHaveBeenCalled();
+    title.value = 'Renew my passport';
+    title.dispatchEvent(new Event('input'));
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Create')!.click();
+    await fixture.whenStable();
+
+    expect(createTask).toHaveBeenCalledWith('Renew my passport', 7);
+    expect(surface.textContent).toBe(note.body);
+    expect(page.textContent).not.toContain('Unsaved changes');
+  });
+
   it('pins and moves a note to Trash from its row without opening the editor', async () => {
     const note: Note = {
       id: 7, title: 'Trip plans', body: '', tags: [], updated_at: '2026-12-16T00:00:00Z', pinned: false,

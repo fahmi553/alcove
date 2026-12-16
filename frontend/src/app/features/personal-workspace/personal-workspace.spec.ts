@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { routes } from '../../app.routes';
 import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
+import { TaskService } from '../../core/services/task-service';
 import { WorkspaceService } from '../../core/services/workspace-service';
 
 describe('Personal workspace route', () => {
@@ -12,9 +13,13 @@ describe('Personal workspace route', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
+        { provide: TaskService, useValue: {} },
         {
           provide: NoteService,
-          useValue: { list: () => of({ data: [], meta: { current_page: 1, last_page: 1 } }) },
+          useValue: {
+            list: () => of({ data: [], meta: { current_page: 1, last_page: 1 } }),
+            open: () => of({ data: { id: 7, title: 'Trip plans', body: '', pinned: false, tags: [] } }),
+          },
         },
         {
           provide: WorkspaceService,
@@ -40,5 +45,10 @@ describe('Personal workspace route', () => {
 
     expect(TestBed.inject(Router).url).toBe('/workspaces/personal/notes');
     expect(harness.routeNativeElement?.querySelector('h2')?.textContent?.trim()).toBe('Notes');
+
+    await harness.navigateByUrl('/workspaces/personal');
+    await harness.navigateByUrl('/workspaces/personal/notes?note=7');
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement?.querySelector<HTMLInputElement>('#note-title')?.value).toBe('Trip plans');
   });
 });

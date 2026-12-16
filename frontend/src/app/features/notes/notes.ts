@@ -2,14 +2,16 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
 import { MenuModule } from 'primeng/menu';
 import { finalize, Subscription } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { UnsavedChanges } from '../../core/guards/unsaved-changes';
 import { NoteService } from '../../core/services/note-service';
+import { TaskService } from '../../core/services/task-service';
 import type { Note, NoteDraft, NotePage, WorkspaceNoteTag } from '../../model/note.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
@@ -17,7 +19,7 @@ import { MarkdownEditor } from '../../shared/markdown-editor/markdown-editor';
 const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, MenuModule, MarkdownEditor],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, ButtonModule, InputTextModule, MenuModule, MarkdownEditor],
   selector: 'app-notes',
   styleUrl: './notes.css',
   templateUrl: './notes.html',
@@ -25,6 +27,8 @@ const emptyDraft: NoteDraft = { title: '', body: '', tags: [] };
 })
 export class Notes {
   private readonly service = inject(NoteService);
+  private readonly taskService = inject(TaskService);
+  private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly unsavedChanges = inject(UnsavedChanges);
   private readonly confirmation = inject(Confirmation);
@@ -55,6 +59,11 @@ export class Notes {
   protected readonly listError = signal('');
   protected readonly tagError = signal('');
   protected readonly editorError = signal('');
+  protected readonly selectedText = signal('');
+  protected readonly taskTitle = new FormControl('', { nonNullable: true });
+  protected readonly reviewingTask = signal(false);
+  protected readonly creatingTask = signal(false);
+  protected readonly taskFeedback = signal('');
   protected readonly form = inject(FormBuilder).nonNullable.group({
     title: ['', Validators.required],
     body: [''],
@@ -86,7 +95,11 @@ export class Notes {
     this.destroyRef.onDestroy(this.unsavedChanges.watch(this.hasUnsavedChanges));
     effect(() => {
       if (this.signedIn()) {
-        untracked(() => this.loadPage(1));
+        untracked(() => {
+          this.loadPage(1);
+          const linkedNote = Number(this.route.snapshot.queryParamMap.get('note'));
+          if (Number.isSafeInteger(linkedNote) && linkedNote > 0) void this.openNote(linkedNote);
+        });
         return;
       }
       this.listRequest?.unsubscribe();
@@ -98,6 +111,38 @@ export class Notes {
       this.tagError.set('');
       this.inTrash.set(false);
       this.resetEditor();
+    });
+  }
+
+  // Copy the selection into a task draft without editing the source note.
+  protected reviewTask(): void {
+    const title = this.selectedText().replace(/\s+/g, ' ').trim();
+    if (!title || this.noteId() === null) return;
+
+    this.taskTitle.setValue(title);
+    this.taskFeedback.set('');
+    this.reviewingTask.set(true);
+  }
+
+  protected createTask(): void {
+    const id = this.noteId();
+    const title = this.taskTitle.value.trim();
+    if (id === null || !title || this.creatingTask()) return;
+
+    this.taskFeedback.set('');
+    this.creatingTask.set(true);
+    this.taskService.create(title, id).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.creatingTask.set(false)),
+    ).subscribe({
+      next: () => {
+        if (this.noteId() !== id) return;
+        this.reviewingTask.set(false);
+        this.taskFeedback.set('Task created.');
+      },
+      error: () => {
+        if (this.noteId() === id) this.taskFeedback.set('Could not create the task. Try again.');
+      },
     });
   }
 
@@ -351,6 +396,11 @@ export class Notes {
 
   // Replace editor values with the current server version.
   private loadDraft(note: Note | NoteDraft): void {
+    if (!('id' in note) || note.id !== this.noteId()) {
+      this.selectedText.set('');
+      this.reviewingTask.set(false);
+      this.taskFeedback.set('');
+    }
     const draft = {
       title: note.title,
       body: note.body,

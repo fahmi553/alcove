@@ -16,12 +16,12 @@ describe('Personal tasks', () => {
       return formatDate(date, 'yyyy-MM-dd', 'en-US');
     };
     const tasks: Task[] = [
-      { id: 1, title: 'Later task', due_date: localDate(3), completed: false },
-      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false },
-      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false },
-      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false },
-      { id: 5, title: 'Undated task', due_date: null, completed: false },
-      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true },
+      { id: 1, title: 'Later task', due_date: localDate(3), completed: false, source_note_id: 7 },
+      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false, source_note_id: null },
+      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false, source_note_id: null },
+      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false, source_note_id: null },
+      { id: 5, title: 'Undated task', due_date: null, completed: false, source_note_id: null },
+      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true, source_note_id: null },
     ];
     TestBed.configureTestingModule({
       imports: [Tasks],
@@ -41,6 +41,7 @@ describe('Personal tasks', () => {
     expect(sections()).toEqual(['Open', 'Completed']);
     expect(page.textContent).toContain('Undated task');
     expect(page.textContent).toContain('Finished task');
+    expect(page.querySelector('a[href*="?note=7"]')?.textContent).toContain('Open source note');
     await select('Today');
     expect(sections()).toEqual(['Overdue', 'Due today']);
     expect(page.querySelector('[aria-labelledby="overdue-tasks"]')?.textContent).toContain('Overdue task');
@@ -55,7 +56,7 @@ describe('Personal tasks', () => {
   });
 
   it('adds, schedules, completes, reopens, and deletes a task', async () => {
-    let entry: Task = { id: 1, title: 'Renew passport', completed: false, due_date: null };
+    let entry: Task = { id: 1, title: 'Renew passport', completed: false, due_date: null, source_note_id: null };
     const create = vi.fn(() => of({ data: entry }));
     const update = vi.fn((_id: number, changes: Partial<Task>) => {
       entry = { ...entry, ...changes };

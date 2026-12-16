@@ -1,5 +1,5 @@
 import {
-  afterNextRender, Component, DestroyRef, effect, ElementRef, forwardRef, inject, input, viewChild,
+  afterNextRender, Component, DestroyRef, effect, ElementRef, forwardRef, inject, input, output, viewChild,
   ViewEncapsulation,
 } from '@angular/core';
 import { type ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
@@ -17,6 +17,7 @@ import StarterKit from '@tiptap/starter-kit';
 })
 export class MarkdownEditor implements ControlValueAccessor {
   readonly readOnly = input(false);
+  readonly selectionChanged = output<string>();
 
   private readonly editorHost = viewChild.required<ElementRef<HTMLElement>>('editorHost');
   private editor?: Editor;
@@ -79,6 +80,10 @@ export class MarkdownEditor implements ControlValueAccessor {
       onUpdate: ({ editor }) => {
         this.markdown = editor.getMarkdown();
         this.onChange(this.markdown);
+      },
+      onSelectionUpdate: ({ editor }) => {
+        const { from, to } = editor.state.selection;
+        this.selectionChanged.emit(editor.state.doc.textBetween(from, to, ' ', ' '));
       },
       onBlur: () => this.onTouched(),
     });

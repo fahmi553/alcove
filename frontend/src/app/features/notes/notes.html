@@ -177,6 +177,10 @@
                     <span class="mr-auto text-sm text-[var(--alcove-muted)]">Unsaved changes</span>
                   }
                   @if (noteId() !== null) {
+                    <button pButton type="button" [outlined]="true"
+                      [disabled]="!selectedText().trim() || reviewingTask() || creatingTask()" (click)="reviewTask()">
+                      Create task
+                    </button>
                     <p-menu #actions [model]="noteActions()" [popup]="true" appendTo="body" />
                     <button pButton type="button" [outlined]="true" [disabled]="pinning()"
                       aria-label="Note actions" (click)="actions.toggle($event)">
@@ -186,6 +190,22 @@
                   <button pButton type="submit" [disabled]="pinning()">{{ saving() ? 'Saving…' : 'Save' }}</button>
                 </div>
                 <div class="w-full px-4 py-4 sm:px-6">
+                  @if (reviewingTask()) {
+                    <div class="mb-4 grid gap-2 rounded-lg border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4">
+                      <label for="note-task-title" class="text-sm font-semibold">Task title</label>
+                      <div class="flex flex-wrap gap-2">
+                        <input pInputText id="note-task-title" class="min-w-0 flex-1" [formControl]="taskTitle"
+                          [readOnly]="creatingTask()" (keydown.enter)="$event.preventDefault(); createTask()" />
+                        <button pButton type="button" [disabled]="creatingTask() || !taskTitle.value.trim()"
+                          (click)="createTask()">Create</button>
+                        <button pButton type="button" [text]="true" [disabled]="creatingTask()"
+                          (click)="reviewingTask.set(false); taskFeedback.set('')">Cancel</button>
+                      </div>
+                    </div>
+                  }
+                  @if (taskFeedback()) {
+                    <p class="mb-4 text-sm" role="status">{{ taskFeedback() }}</p>
+                  }
                   @if (editorError()) {
                     <p class="mb-4 text-[var(--alcove-error)]" role="alert">{{ editorError() }}</p>
                   }
@@ -195,7 +215,8 @@
                       <label for="note-title" class="sr-only">Title</label>
                       <input id="note-title" class="min-w-0 w-full bg-transparent text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
                         formControlName="title" placeholder="Title" required />
-                      <app-markdown-editor formControlName="body" [readOnly]="saving() || changingNotes()" />
+                      <app-markdown-editor formControlName="body" [readOnly]="saving() || changingNotes()"
+                        (selectionChanged)="selectedText.set($event)" />
                     </div>
                     <!-- Note Tags -->
                     <div class="grid gap-2 border-t border-[var(--alcove-border)] pt-4">

@@ -12,8 +12,9 @@ export class TaskService {
     return this.http.get<{ data: Task[] }>(this.url, this.options);
   }
 
-  create(title: string) {
-    return this.http.post<{ data: Task }>(this.url, { title }, this.options);
+  create(title: string, sourceNoteId?: number) {
+    const task = sourceNoteId === undefined ? { title } : { title, source_note_id: sourceNoteId };
+    return this.http.post<{ data: Task }>(this.url, task, this.options);
   }
 
   update(id: number, changes: Partial<Pick<Task, 'title' | 'completed' | 'due_date'>>) {

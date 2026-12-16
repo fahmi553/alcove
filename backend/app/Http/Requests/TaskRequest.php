@@ -13,6 +13,7 @@ class TaskRequest extends FormRequest
             'title' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'string'] : ['required', 'string'],
             'completed' => $this->isMethod('PATCH') ? ['sometimes', 'required', 'boolean'] : ['prohibited'],
             'due_date' => $this->isMethod('PATCH') ? ['sometimes', 'nullable', 'date_format:Y-m-d'] : ['prohibited'],
+            'source_note_id' => $this->isMethod('PATCH') ? ['missing'] : ['sometimes', 'required', 'integer', 'min:1'],
         ];
     }
 }

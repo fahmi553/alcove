@@ -96,6 +96,13 @@
                 <time [attr.datetime]="date">{{ date | date:'mediumDate' }}</time>
               </p>
             }
+            @if (task.source_note_id; as noteId) {
+              <a routerLink="/workspaces/personal/notes" [queryParams]="{ note: noteId }"
+                class="mt-1 inline-flex items-center gap-1 text-sm text-[var(--alcove-accent)] underline">
+                <i class="pi pi-file" aria-hidden="true"></i>
+                Open source note
+              </a>
+            }
           </div>
           <button pButton type="button" [text]="true" class="min-h-11 min-w-11" [disabled]="busy()"
             [attr.aria-label]="'Edit ' + task.title" (click)="startEdit(task)">

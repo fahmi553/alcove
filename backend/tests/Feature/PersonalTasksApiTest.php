@@ -66,4 +66,29 @@ class PersonalTasksApiTest extends TestCase
             ->assertOk()->assertJsonPath('data.due_date', '2026-12-18');
         $this->patchJson($path, ['due_date' => null])->assertOk()->assertJsonPath('data.due_date', null);
     }
+
+    public function test_a_task_can_only_link_to_an_active_note_in_its_workspace(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $otherWorkspace = Workspace::createPersonalFor(User::factory()->create());
+        $note = $workspace->notes()->create(['title' => 'Trip', 'body' => 'Renew passport']);
+        $foreignNote = $otherWorkspace->notes()->create(['title' => 'Private', 'body' => '']);
+        $this->actingAs($owner, 'web');
+
+        $this->postJson(self::TASKS, ['title' => 'Foreign task', 'source_note_id' => $foreignNote->id])
+            ->assertNotFound();
+        $this->postJson(self::TASKS, ['title' => 'Renew passport', 'source_note_id' => $note->id])
+            ->assertCreated()->assertJsonPath('data.source_note_id', $note->id);
+        $this->getJson(self::TASKS)->assertJsonCount(1, 'data')->assertJsonPath('data.0.source_note_id', $note->id);
+
+        $note->delete();
+        $this->getJson(self::TASKS)->assertJsonPath('data.0.source_note_id', null);
+        $this->postJson(self::TASKS, ['title' => 'Trashed note task', 'source_note_id' => $note->id])
+            ->assertNotFound();
+        $note->restore();
+        $this->getJson(self::TASKS)->assertJsonPath('data.0.source_note_id', $note->id);
+        $note->forceDelete();
+        $this->getJson(self::TASKS)->assertJsonCount(1, 'data')->assertJsonPath('data.0.source_note_id', null);
+    }
 }
