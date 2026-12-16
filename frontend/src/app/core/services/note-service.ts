@@ -9,8 +9,9 @@ export class NoteService {
   private readonly headers = { Accept: 'application/json' };
 
   // Fetch one page of note summaries.
-  list(page: number) {
-    return this.http.get<NotePage>(this.url, { headers: this.headers, params: { page } });
+  list(page: number, search: string) {
+    const params: Record<string, string | number> = search ? { page, q: search } : { page };
+    return this.http.get<NotePage>(this.url, { headers: this.headers, params });
   }
 
   // Fetch the full note for the editor.

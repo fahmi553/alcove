@@ -16,6 +16,18 @@
           <button pButton type="button" [disabled]="saving() || pinning()" (click)="newNote()">New note</button>
         </div>
 
+        <form class="grid gap-2 border-b border-[var(--alcove-border)] p-3" (submit)="$event.preventDefault(); searchNotes(searchInput.value)">
+          <label for="note-search" class="sr-only">Search notes</label>
+          <input id="note-search" type="search" placeholder="Search notes" [formControl]="searchInput"
+            class="writing-area min-w-0 rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-canvas)] px-3 py-2 text-sm" />
+          <div class="flex items-center gap-3 text-sm">
+            <button type="submit" class="py-2 text-[var(--alcove-accent)] underline">Search</button>
+            @if (search()) {
+              <button type="button" class="py-2 underline" (click)="clearSearch()">Clear search</button>
+            }
+          </div>
+        </form>
+
         @if (listError()) {
           <div class="px-3 py-2">
             <p class="text-sm text-[var(--alcove-error)]" role="alert">{{ listError() }}</p>
@@ -38,11 +50,16 @@
                     }
                     {{ note.title }}
                   </span>
+                  @if (note.excerpt) {
+                    <span class="mt-1 line-clamp-2 wrap-anywhere text-sm text-[var(--alcove-muted)]">{{ note.excerpt }}</span>
+                  }
                   <span class="mt-1 block text-xs text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
                 </button>
               </li>
             } @empty {
-              <li class="px-2 py-3 text-sm text-[var(--alcove-muted)]">No notes yet.</li>
+              <li class="px-2 py-3 text-sm text-[var(--alcove-muted)]">
+                {{ search() ? 'No notes match your search.' : 'No notes yet.' }}
+              </li>
             }
           </ul>
           @if (current.meta.last_page > 1) {

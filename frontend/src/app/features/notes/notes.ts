@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, DestroyRef, DOCUMENT, effect, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, DOCUMENT, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { finalize, Subscription } from 'rxjs';
@@ -28,6 +28,8 @@ export class Notes {
   private editorRequest?: Subscription;
   protected readonly signedIn = inject(Session).signedIn;
   protected readonly page = signal<NotePage | null>(null);
+  protected readonly searchInput = new FormControl('', { nonNullable: true });
+  protected readonly search = signal('');
   protected readonly editorOpen = signal(false);
   protected readonly noteId = signal<number | null>(null);
   protected readonly listing = signal(false);
@@ -67,12 +69,14 @@ export class Notes {
 
     effect(() => {
       if (this.signedIn()) {
-        this.loadPage(1);
+        untracked(() => this.loadPage(1));
         return;
       }
       this.listRequest?.unsubscribe();
       this.editorRequest?.unsubscribe();
       this.page.set(null);
+      this.searchInput.reset();
+      this.search.set('');
       this.resetEditor();
     });
   }
@@ -82,13 +86,25 @@ export class Notes {
     this.listRequest?.unsubscribe();
     this.listError.set('');
     this.listing.set(true);
-    this.listRequest = this.service.list(page).pipe(
+    this.listRequest = this.service.list(page, this.search()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.listing.set(false)),
     ).subscribe({
       next: result => this.page.set(result),
       error: () => this.listError.set('Could not load notes. Try again.'),
     });
+  }
+
+  // Run a new search from the first page without disturbing the editor.
+  protected searchNotes(query: string): void {
+    this.search.set(query.trim());
+    this.page.set(null);
+    this.loadPage(1);
+  }
+
+  protected clearSearch(): void {
+    this.searchInput.reset();
+    this.searchNotes('');
   }
 
   // Start a new draft.

@@ -50,6 +50,28 @@ class PersonalNotesApiTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Note 1');
     }
 
+    public function test_search_matches_titles_and_bodies_across_pages_and_keeps_workspace_scope(): void
+    {
+        $user = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($user);
+        $workspace->notes()->create(['title' => 'Budget', 'body' => 'Save 20% for travel.']);
+        $workspace->notes()->create(['title' => 'Travel checklist', 'body' => 'Pack a map.']);
+        for ($i = 0; $i < 20; $i++) {
+            $workspace->notes()->create(['title' => 'Other note', 'body' => '']);
+        }
+        Workspace::createPersonalFor(User::factory()->create())->notes()
+            ->create(['title' => 'Private', 'body' => 'Travel is private.']);
+
+        $this->actingAs($user, 'web');
+        $this->getJson(self::NOTES.'?q=TRAVEL')
+            ->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.title', 'Travel checklist')
+            ->assertJsonPath('data.1.excerpt', 'Save 20% for travel.')
+            ->assertJsonMissingPath('data.1.body');
+        $this->getJson(self::NOTES.'?q=%25')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'Budget');
+    }
+
     public function test_other_users_cannot_open_or_edit_the_note(): void
     {
         $workspace = Workspace::createPersonalFor(User::factory()->create());

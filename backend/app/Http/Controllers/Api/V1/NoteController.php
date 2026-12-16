@@ -14,13 +14,28 @@ class NoteController
     // List pinned notes first, then order each group by last edit.
     public function index(Request $request): AnonymousResourceCollection
     {
+        $search = $request->validate(['q' => ['nullable', 'string']])['q'] ?? '';
         $notes = Workspace::personalFor($request->user())->notes()
+            ->select(['id', 'title', 'pinned', 'updated_at'])
+            ->selectRaw('substr(body, 1, 160) as excerpt');
+
+        if ($search !== '') {
+            // Treat LIKE wildcards as literal characters in the search text.
+            $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $notes->where(function ($query) use ($pattern): void {
+                $query->whereRaw("lower(title) LIKE lower(?) ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("lower(body) LIKE lower(?) ESCAPE '!'", [$pattern]);
+            });
+        }
+
+        $page = $notes
             ->orderByDesc('pinned')
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(20, ['id', 'title', 'pinned', 'updated_at']);
+            ->paginate(20)
+            ->appends(['q' => $search]);
 
-        return NoteResource::collection($notes);
+        return NoteResource::collection($page);
     }
 
     // Create a note in the signed-in user's personal workspace.
