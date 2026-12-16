@@ -45,18 +45,13 @@ export class Notes {
   protected readonly saving = signal(false);
   protected readonly pinning = signal(false);
   protected readonly pinned = signal(false);
-  protected readonly noteActions = computed<MenuItem[]>(() => [
-    {
-      label: this.pinned() ? 'Unpin' : 'Pin to top',
-      icon: 'pi pi-thumbtack',
-      command: () => this.togglePin(),
-    },
-    {
-      label: 'Move to Trash',
-      icon: 'pi pi-trash',
-      command: () => this.trashNote(),
-    },
-  ]);
+  protected readonly noteActions = computed(() => {
+    const id = this.noteId();
+    return id === null ? [] : this.actionsFor(id, this.pinned());
+  });
+  protected readonly rowActions = computed(() => new Map(
+    this.page()?.data.map(note => [note.id, this.actionsFor(note.id, note.pinned)]),
+  ));
   protected readonly listError = signal('');
   protected readonly tagError = signal('');
   protected readonly tagToDelete = signal<WorkspaceNoteTag | null>(null);
@@ -154,22 +149,39 @@ export class Notes {
     this.loadPage(1);
   }
 
-  // Move the saved note to Trash after confirming any draft can be discarded.
-  protected trashNote(): void {
-    const id = this.noteId();
-    if (id === null || this.saving() || this.pinning() || this.changingNotes() || !this.unsavedChanges.confirmDiscard()) return;
+  // Share the same commands between the row and editor menus.
+  private actionsFor(id: number, pinned: boolean): MenuItem[] {
+    return [
+      {
+        label: pinned ? 'Unpin' : 'Pin to top',
+        icon: 'pi pi-thumbtack',
+        command: () => this.togglePin(id, pinned),
+      },
+      {
+        label: 'Move to Trash',
+        icon: 'pi pi-trash',
+        command: () => this.trashNote(id),
+      },
+    ];
+  }
 
-    this.editorError.set('');
+  // Moving the open note to Trash may discard its draft.
+  private trashNote(id: number): void {
+    if (this.opening() || this.saving() || this.pinning() || this.changingNotes()) return;
+    if (id === this.noteId() && !this.unsavedChanges.confirmDiscard()) return;
+
+    const error = id === this.noteId() ? this.editorError : this.listError;
+    error.set('');
     this.changingNotes.set(true);
     this.editorRequest = this.service.moveToTrash(id).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.changingNotes.set(false)),
     ).subscribe({
       next: () => {
-        this.resetEditor();
+        if (id === this.noteId()) this.resetEditor();
         this.loadPage(1);
       },
-      error: () => this.editorError.set('Could not move the note to Trash. Try again.'),
+      error: () => error.set('Could not move the note to Trash. Try again.'),
     });
   }
 
@@ -325,21 +337,21 @@ export class Notes {
   }
 
   // Change list priority without replacing the open draft.
-  protected togglePin(): void {
-    const id = this.noteId();
-    if (id === null || this.saving() || this.pinning() || this.changingNotes()) return;
+  private togglePin(id: number, pinned: boolean): void {
+    if (this.opening() || this.saving() || this.pinning() || this.changingNotes()) return;
 
-    this.editorError.set('');
+    const error = id === this.noteId() ? this.editorError : this.listError;
+    error.set('');
     this.pinning.set(true);
-    this.editorRequest = this.service.setPinned(id, !this.pinned()).pipe(
+    this.editorRequest = this.service.setPinned(id, !pinned).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.pinning.set(false)),
     ).subscribe({
       next: ({ data }) => {
-        this.pinned.set(data.pinned);
+        if (id === this.noteId()) this.pinned.set(data.pinned);
         this.loadPage(1);
       },
-      error: () => this.editorError.set('Could not update the pin. Try again.'),
+      error: () => error.set('Could not update the pin. Try again.'),
     });
   }
 

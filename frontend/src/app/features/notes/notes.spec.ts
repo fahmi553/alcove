@@ -9,6 +9,60 @@ import type { Note } from '../../model/note.model';
 import { Notes } from './notes';
 
 describe('Notes editor', () => {
+  it('pins and moves a note to Trash from its row without opening the editor', async () => {
+    const note: Note = {
+      id: 7, title: 'Trip plans', body: '', tags: [], updated_at: '2026-12-16T00:00:00Z', pinned: false,
+    };
+    let notes = [note];
+    const setPinned = vi.fn((_id: number, pinned: boolean) => {
+      note.pinned = pinned;
+      return of({ data: note });
+    });
+    const moveToTrash = vi.fn(() => {
+      notes = [];
+      return of(undefined);
+    });
+    const open = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [Notes],
+      providers: [
+        provideRouter([]),
+        {
+          provide: NoteService,
+          useValue: {
+            list: () => of({ data: notes, meta: { current_page: 1, last_page: 1 } }),
+            setPinned, moveToTrash, open,
+          },
+        },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Notes);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    const openMenu = async () => {
+      page.querySelector<HTMLButtonElement>('[aria-label="Actions for Trip plans"]')!.click();
+      await fixture.whenStable();
+    };
+    const menuItem = (label: string) => Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"] a'))
+      .find(item => item.textContent?.trim() === label);
+
+    await openMenu();
+    menuItem('Pin to top')!.click();
+    await fixture.whenStable();
+    expect(setPinned).toHaveBeenCalledWith(7, true);
+    expect(page.querySelector('.note-option')?.textContent).toContain('Pinned');
+
+    await openMenu();
+    expect(menuItem('Unpin')).toBeDefined();
+    menuItem('Move to Trash')!.click();
+    await fixture.whenStable();
+    expect(moveToTrash).toHaveBeenCalledWith(7);
+    expect(open).not.toHaveBeenCalled();
+    expect(page.querySelector('#note-title')).toBeNull();
+  });
+
   it('opens saved Markdown as formatted text and saves inline edits as Markdown', async () => {
     const note: Note = {
       id: 7, title: 'Trip plans', body: '## Packing\n\n- **Passport**\n- *Tickets*',

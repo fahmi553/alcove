@@ -88,7 +88,7 @@
         } @else if (page(); as current) {
           <ul class="space-y-1 px-2 py-2">
             @for (note of current.data; track note.id) {
-              <li>
+              <li class="relative">
                 @if (inTrash()) {
                   <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                     <span class="min-w-0 wrap-anywhere text-sm font-semibold">{{ note.title }}</span>
@@ -96,21 +96,28 @@
                       [disabled]="changingNotes()" (click)="restoreNote(note.id)">Restore</button>
                   </div>
                 } @else {
-                <button type="button" class="note-option w-full rounded-lg border border-transparent px-3 py-3 text-left"
-                  [attr.aria-current]="note.id === noteId() ? 'true' : null"
-                  [disabled]="saving() || pinning() || changingNotes()" (click)="openNote(note.id)">
-                  <span class="block wrap-anywhere text-sm font-semibold">
-                    @if (note.pinned) {
-                      <span class="sr-only">Pinned: </span>
-                      <i class="pi pi-thumbtack me-1 text-[var(--alcove-accent)]" aria-hidden="true"></i>
+                  <button type="button" class="note-option w-full rounded-lg border border-transparent py-3 ps-3 pe-14 text-left"
+                    [attr.aria-current]="note.id === noteId() ? 'true' : null"
+                    [disabled]="saving() || pinning() || changingNotes()" (click)="openNote(note.id)">
+                    <span class="block wrap-anywhere text-sm font-semibold">
+                      @if (note.pinned) {
+                        <span class="sr-only">Pinned: </span>
+                        <i class="pi pi-thumbtack me-1 text-[var(--alcove-accent)]" aria-hidden="true"></i>
+                      }
+                      {{ note.title }}
+                    </span>
+                    @if (note.excerpt) {
+                      <span class="mt-1 line-clamp-2 wrap-anywhere text-sm text-[var(--alcove-muted)]">{{ note.excerpt }}</span>
                     }
-                    {{ note.title }}
-                  </span>
-                  @if (note.excerpt) {
-                    <span class="mt-1 line-clamp-2 wrap-anywhere text-sm text-[var(--alcove-muted)]">{{ note.excerpt }}</span>
-                  }
-                  <span class="mt-1 block text-xs text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
-                </button>
+                    <span class="mt-1 block text-xs text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
+                  </button>
+                  <p-menu #rowMenu [model]="rowActions().get(note.id)" [popup]="true" appendTo="body" />
+                  <button pButton type="button" [text]="true" severity="secondary"
+                    class="absolute end-1 top-1 min-h-11 min-w-11"
+                    [disabled]="opening() || saving() || pinning() || changingNotes()"
+                    [attr.aria-label]="'Actions for ' + note.title" (click)="rowMenu.toggle($event)">
+                    <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+                  </button>
                 }
               </li>
             } @empty {
