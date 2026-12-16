@@ -1,4 +1,4 @@
-<div class="flex min-h-screen flex-col bg-[var(--alcove-canvas)] text-[var(--alcove-text)]">
+<div class="flex min-h-dvh flex-col bg-[var(--alcove-canvas)] text-[var(--alcove-text)]">
   <app-header />
   <div class="flex flex-1 flex-col md:flex-row">
     @if (signedIn()) {
@@ -8,5 +8,7 @@
       <router-outlet />
     </main>
   </div>
-  <app-footer />
+  @if (signedIn() === false) {
+    <app-footer />
+  }
 </div>

@@ -43,6 +43,7 @@ describe('App', () => {
     currentUser.next({ id: 1 });
     await fixture.whenStable();
     expect(compiled.querySelector('app-sidebar')).not.toBeNull();
+    expect(compiled.querySelector('app-footer')).toBeNull();
   });
 
   it('changes the layout after logout succeeds', async () => {
@@ -63,6 +64,7 @@ describe('App', () => {
     await fixture.whenStable();
     expect(compiled.querySelector('app-sidebar')).toBeNull();
     expect(compiled.querySelector('app-header a')?.textContent).toBe('Sign in');
+    expect(compiled.querySelector('app-footer')).not.toBeNull();
     expect(navigate).toHaveBeenCalledWith('/login');
   });
 });

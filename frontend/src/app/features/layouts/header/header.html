@@ -1,9 +1,10 @@
-<header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 sm:px-8">
+<header class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 sm:px-6"
+  [class.py-2]="signedIn()" [class.py-3]="!signedIn()">
   <div class="flex items-center gap-3">
     <span class="grid size-10 place-items-center">
       <img src="/Alcove.png" alt="" width="27" height="19" />
     </span>
-    <h1 class="text-xl font-semibold tracking-tight">Alcove</h1>
+    <h1 class="text-lg font-semibold tracking-tight">Alcove</h1>
   </div>
   <div class="flex flex-wrap items-center gap-2">
     <button type="button" class="shell-action theme-toggle" [attr.aria-pressed]="darkMode()" (click)="toggleTheme()">Dark mode</button>
