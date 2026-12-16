@@ -16,7 +16,7 @@ export class TaskService {
     return this.http.post<{ data: Task }>(this.url, { title }, this.options);
   }
 
-  update(id: number, changes: Partial<Pick<Task, 'title' | 'completed'>>) {
+  update(id: number, changes: Partial<Pick<Task, 'title' | 'completed' | 'due_date'>>) {
     return this.http.patch<{ data: Task }>(`${this.url}/${id}`, changes, this.options);
   }
 

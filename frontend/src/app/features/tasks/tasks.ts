@@ -1,11 +1,11 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DatePipe, formatDate, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { finalize, type Observable } from 'rxjs';
+import { defer, finalize, map, repeat, timer, type Observable } from 'rxjs';
 import { Session } from '../../core/auth/session';
 import { TaskService } from '../../core/services/task-service';
 import type { Task } from '../../model/task.model';
@@ -13,7 +13,7 @@ import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 
 @Component({
   selector: 'app-tasks',
-  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, ButtonModule, InputTextModule],
+  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, ButtonModule, InputTextModule],
   templateUrl: './tasks.html',
 })
 export class Tasks {
@@ -26,10 +26,19 @@ export class Tasks {
   protected readonly completedTasks = computed(() => this.tasks().filter(task => task.completed));
   protected readonly newTitle = new FormControl('', { nonNullable: true });
   protected readonly editTitle = new FormControl('', { nonNullable: true });
+  protected readonly editDueDate = new FormControl('', { nonNullable: true });
   protected readonly editingId = signal<number | null>(null);
   protected readonly busy = signal(false);
   protected readonly loaded = signal(false);
   protected readonly error = signal('');
+  // Refresh at local midnight so an open Tasks page follows the calendar day.
+  protected readonly today = toSignal(defer(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    return timer(midnight);
+  }).pipe(repeat(), map(() => formatDate(new Date(), 'yyyy-MM-dd', 'en-US'))), {
+    initialValue: formatDate(new Date(), 'yyyy-MM-dd', 'en-US'),
+  });
 
   constructor() {
     effect(() => {
@@ -64,19 +73,21 @@ export class Tasks {
 
   protected startEdit(task: Task): void {
     this.editTitle.setValue(task.title);
+    this.editDueDate.setValue(task.due_date ?? '');
     this.editingId.set(task.id);
   }
 
   protected cancelEdit(): void {
     this.editingId.set(null);
     this.editTitle.reset();
+    this.editDueDate.reset();
   }
 
-  protected rename(id: number): void {
+  protected saveEdit(id: number): void {
     const title = this.editTitle.value.trim();
     if (!title) return;
 
-    this.run(this.service.update(id, { title }), ({ data }) => {
+    this.run(this.service.update(id, { title, due_date: this.editDueDate.value || null }), ({ data }) => {
       this.replace(data);
       this.cancelEdit();
     }, 'Could not save the task. Try again.');

@@ -13,6 +13,7 @@ class TaskResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'completed' => $this->completed,
+            'due_date' => $this->due_date?->format('Y-m-d'),
         ];
     }
 }

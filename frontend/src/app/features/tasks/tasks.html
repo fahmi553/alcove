@@ -45,14 +45,29 @@
           <i [class]="task.completed ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>
         </button>
         @if (editingId() === task.id) {
-          <form class="flex min-w-0 flex-1 flex-wrap gap-2" (submit)="$event.preventDefault(); rename(task.id)">
+          <form class="flex min-w-0 flex-1 flex-wrap items-center gap-2" (submit)="$event.preventDefault(); saveEdit(task.id)">
             <label for="rename-task" class="sr-only">Task title</label>
             <input pInputText id="rename-task" class="min-w-0 flex-1" [formControl]="editTitle" [readOnly]="busy()" required />
+            <label for="task-due-date" class="text-sm">Due date</label>
+            <input pInputText id="task-due-date" type="date" [formControl]="editDueDate" [readOnly]="busy()" />
+            @if (editDueDate.value) {
+              <button pButton type="button" [text]="true" [disabled]="busy()" (click)="editDueDate.reset()">Clear date</button>
+            }
             <button pButton type="submit" [disabled]="busy()">Save</button>
             <button pButton type="button" [text]="true" [disabled]="busy()" (click)="cancelEdit()">Cancel</button>
           </form>
         } @else {
-          <span class="min-w-0 flex-1 wrap-anywhere text-sm">{{ task.title }}</span>
+          <div class="min-w-0 flex-1 wrap-anywhere">
+            <p class="text-sm">{{ task.title }}</p>
+            @if (task.due_date; as date) {
+              <p class="mt-1 text-xs"
+                [class.text-[var(--alcove-error)]]="!task.completed && date < today()"
+                [class.text-[var(--alcove-muted)]]="task.completed || date >= today()">
+                {{ !task.completed && date < today() ? 'Overdue' : 'Due' }} ·
+                <time [attr.datetime]="date">{{ date | date:'mediumDate' }}</time>
+              </p>
+            }
+          </div>
           <button pButton type="button" [text]="true" class="min-h-11 min-w-11" [disabled]="busy()"
             [attr.aria-label]="'Edit ' + task.title" (click)="startEdit(task)">
             <i class="pi pi-pencil" aria-hidden="true"></i>

@@ -47,4 +47,23 @@ class PersonalTasksApiTest extends TestCase
         $this->deleteJson($path)->assertNotFound();
         $this->assertDatabaseHas('tasks', ['id' => $task->id, 'completed' => false]);
     }
+
+    public function test_due_dates_are_optional_date_only_and_survive_completion(): void
+    {
+        $owner = User::factory()->create();
+        Workspace::createPersonalFor($owner);
+        $this->actingAs($owner, 'web');
+
+        $id = $this->postJson(self::TASKS, ['title' => 'Renew passport'])
+            ->assertCreated()->assertJsonPath('data.due_date', null)->json('data.id');
+        $path = self::TASKS.'/'.$id;
+
+        $this->patchJson($path, ['due_date' => '2026-02-30'])->assertUnprocessable();
+        $this->patchJson($path, ['due_date' => '2026-12-18T00:00:00Z'])->assertUnprocessable();
+        $this->patchJson($path, ['due_date' => '2026-12-18'])
+            ->assertOk()->assertJsonPath('data.due_date', '2026-12-18');
+        $this->patchJson($path, ['completed' => true])
+            ->assertOk()->assertJsonPath('data.due_date', '2026-12-18');
+        $this->patchJson($path, ['due_date' => null])->assertOk()->assertJsonPath('data.due_date', null);
+    }
 }
