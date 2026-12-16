@@ -1,32 +1,44 @@
-import { DatePipe, formatDate, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, formatDate, NgTemplateOutlet, TitleCasePipe } from '@angular/common';
 import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { defer, finalize, map, repeat, timer, type Observable } from 'rxjs';
+import { defer, finalize, map, repeat, timer, type Observable, type Subscription } from 'rxjs';
 import { Session } from '../../core/auth/session';
+import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
-import type { Task } from '../../model/task.model';
+import type { NotePage, NoteSummary } from '../../model/note.model';
+import { taskPriorities, type Task, type TaskPriority } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 
 @Component({
   selector: 'app-tasks',
-  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, ButtonModule, InputTextModule],
+  imports: [RouterLink, ReactiveFormsModule, NgTemplateOutlet, DatePipe, TitleCasePipe, ButtonModule, InputTextModule],
   templateUrl: './tasks.html',
 })
 export class Tasks {
   private readonly service = inject(TaskService);
+  private readonly notes = inject(NoteService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly confirmation = inject(Confirmation);
   private readonly tasks = signal<Task[]>([]);
+  private sourceNotesRequest?: Subscription;
+  private sourceNoteQuery = '';
   protected readonly signedIn = inject(Session).signedIn;
   protected readonly openTasks = computed(() => this.tasks().filter(task => !task.completed));
   protected readonly completedTasks = computed(() => this.tasks().filter(task => task.completed));
   protected readonly newTitle = new FormControl('', { nonNullable: true });
   protected readonly editTitle = new FormControl('', { nonNullable: true });
   protected readonly editDueDate = new FormControl('', { nonNullable: true });
+  protected readonly priorities = taskPriorities;
+  protected readonly editPriority = new FormControl<TaskPriority>('medium', { nonNullable: true });
+  protected readonly noteSearch = new FormControl('', { nonNullable: true });
+  protected readonly selectedSource = signal<Pick<NoteSummary, 'id' | 'title'> | null>(null);
+  protected readonly noteChoices = signal<NotePage | null>(null);
+  protected readonly loadingNoteChoices = signal(false);
+  protected readonly noteChoicesError = signal('');
   protected readonly editingId = signal<number | null>(null);
   protected readonly busy = signal(false);
   protected readonly loaded = signal(false);
@@ -92,20 +104,59 @@ export class Tasks {
   protected startEdit(task: Task): void {
     this.editTitle.setValue(task.title);
     this.editDueDate.setValue(task.due_date ?? '');
+    this.editPriority.setValue(task.priority);
+    this.selectedSource.set(task.source_note_id === null ? null : {
+      id: task.source_note_id,
+      title: task.source_note_title ?? 'Linked note',
+    });
+    this.noteSearch.reset();
+    this.noteChoices.set(null);
     this.editingId.set(task.id);
+    this.searchSourceNotes();
   }
 
   protected cancelEdit(): void {
     this.editingId.set(null);
     this.editTitle.reset();
     this.editDueDate.reset();
+    this.editPriority.reset();
+    this.sourceNotesRequest?.unsubscribe();
+    this.selectedSource.set(null);
+    this.noteChoices.set(null);
+  }
+
+  // Search active workspace notes using the same pagination as Notes.
+  protected searchSourceNotes(): void {
+    this.sourceNoteQuery = this.noteSearch.value.trim();
+    this.loadSourceNotes(1);
+  }
+
+  protected loadSourceNotes(page: number): void {
+    this.sourceNotesRequest?.unsubscribe();
+    this.loadingNoteChoices.set(true);
+    this.noteChoicesError.set('');
+    this.sourceNotesRequest = this.notes.list(page, this.sourceNoteQuery, null).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loadingNoteChoices.set(false)),
+    ).subscribe({
+      next: results => this.noteChoices.set(results),
+      error: () => this.noteChoicesError.set('Could not load notes. Try again.'),
+    });
   }
 
   protected saveEdit(id: number): void {
     const title = this.editTitle.value.trim();
     if (!title) return;
 
-    this.run(this.service.update(id, { title, due_date: this.editDueDate.value || null }), ({ data }) => {
+    const task = this.tasks().find(item => item.id === id);
+    const sourceNoteId = this.selectedSource()?.id ?? null;
+    const changes = {
+      title,
+      due_date: this.editDueDate.value || null,
+      ...(task?.priority !== this.editPriority.value ? { priority: this.editPriority.value } : {}),
+      ...(task?.source_note_id !== sourceNoteId ? { source_note_id: sourceNoteId } : {}),
+    };
+    this.run(this.service.update(id, changes), ({ data }) => {
       this.replace(data);
       this.cancelEdit();
     }, 'Could not save the task. Try again.');

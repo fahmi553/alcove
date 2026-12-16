@@ -13,6 +13,21 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_tasks_default_to_medium_priority_and_accept_only_supported_priorities(): void
+    {
+        $owner = User::factory()->create();
+        Workspace::createPersonalFor($owner);
+        $this->actingAs($owner, 'web');
+
+        $id = $this->postJson(self::TASKS, ['title' => 'Renew passport'])
+            ->assertCreated()->assertJsonPath('data.priority', 'medium')->json('data.id');
+        $path = self::TASKS.'/'.$id;
+        $this->patchJson($path, ['priority' => 'high'])->assertOk()->assertJsonPath('data.priority', 'high');
+        $this->patchJson($path, ['priority' => 'urgent'])->assertUnprocessable();
+        $this->patchJson($path, ['completed' => true])->assertOk()->assertJsonPath('data.priority', 'high');
+        $this->patchJson($path, ['priority' => 'low'])->assertOk()->assertJsonPath('data.priority', 'low');
+    }
+
     public function test_owner_can_create_rename_complete_reopen_and_delete_a_task(): void
     {
         $owner = User::factory()->create();
@@ -90,5 +105,28 @@ class PersonalTasksApiTest extends TestCase
         $this->getJson(self::TASKS)->assertJsonPath('data.0.source_note_id', $note->id);
         $note->forceDelete();
         $this->getJson(self::TASKS)->assertJsonCount(1, 'data')->assertJsonPath('data.0.source_note_id', null);
+    }
+
+    public function test_an_existing_task_can_replace_or_clear_its_source_note(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $other = Workspace::createPersonalFor(User::factory()->create());
+        $first = $workspace->notes()->create(['title' => 'Trip', 'body' => '']);
+        $second = $workspace->notes()->create(['title' => 'Passport details', 'body' => '']);
+        $foreign = $other->notes()->create(['title' => 'Private', 'body' => '']);
+        $task = $workspace->tasks()->create(['title' => 'Renew passport', 'completed' => true, 'due_date' => '2026-12-18']);
+        $path = self::TASKS.'/'.$task->id;
+
+        $this->actingAs($owner, 'web')->patchJson($path, ['source_note_id' => $first->id])
+            ->assertOk()->assertJsonPath('data.source_note_title', 'Trip');
+        $this->patchJson($path, ['source_note_id' => $foreign->id])->assertNotFound();
+        $this->patchJson($path, ['source_note_id' => $second->id])
+            ->assertOk()->assertJsonPath('data.source_note_id', $second->id);
+        $this->patchJson($path, ['source_note_id' => null])
+            ->assertOk()->assertJsonPath('data.source_note_id', null)
+            ->assertJsonPath('data.title', 'Renew passport')
+            ->assertJsonPath('data.completed', true)
+            ->assertJsonPath('data.due_date', '2026-12-18');
     }
 }

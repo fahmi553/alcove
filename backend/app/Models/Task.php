@@ -6,10 +6,12 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['title', 'completed', 'due_date', 'source_note_id'])]
+#[Fillable(['title', 'completed', 'due_date', 'source_note_id', 'priority'])]
 class Task extends Model
 {
-    protected $attributes = ['completed' => false, 'due_date' => null, 'source_note_id' => null];
+    public const PRIORITIES = ['high', 'medium', 'low'];
+
+    protected $attributes = ['completed' => false, 'due_date' => null, 'source_note_id' => null, 'priority' => 'medium'];
 
     // The active note that supplied the original task text.
     public function sourceNote(): BelongsTo

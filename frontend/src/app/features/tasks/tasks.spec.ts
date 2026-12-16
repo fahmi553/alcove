@@ -3,12 +3,60 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { Session } from '../../core/auth/session';
+import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { Task } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { Tasks } from './tasks';
 
 describe('Personal tasks', () => {
+  const listNotes = vi.fn();
+
+  beforeEach(() => {
+    listNotes.mockReset().mockReturnValue(of({ data: [], meta: { current_page: 1, last_page: 1 } }));
+    TestBed.configureTestingModule({ providers: [{ provide: NoteService, useValue: { list: listNotes } }] });
+  });
+
+  it('links and clears a source note while editing an existing task', async () => {
+    let task: Task = { id: 1, title: 'Renew passport', completed: false, priority: 'medium', due_date: null, source_note_id: null };
+    const update = vi.fn((_id: number, changes: Partial<Task>) => {
+      task = { ...task, ...changes, source_note_title: changes.source_note_id ? 'Trip plans' : null };
+      return of({ data: task });
+    });
+    listNotes.mockReturnValue(of({
+      data: [{ id: 7, title: 'Trip plans' }], meta: { current_page: 1, last_page: 1 },
+    }));
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [provideRouter([]), { provide: TaskService, useValue: { list: () => of({ data: [task] }), update } }],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const edit = () => page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
+    const button = (label: string) => Array.from(page.querySelectorAll('button'))
+      .find(item => item.textContent?.trim() === label)!;
+
+    edit();
+    await fixture.whenStable();
+    expect(listNotes).toHaveBeenCalledWith(1, '', null);
+    button('Trip plans').click();
+    expect(update).not.toHaveBeenCalled();
+    button('Save').click();
+    await fixture.whenStable();
+    expect(update).toHaveBeenCalledWith(1, { title: task.title, due_date: null, source_note_id: 7 });
+    expect(page.querySelector('a[href*="?note=7"]')).not.toBeNull();
+
+    edit();
+    await fixture.whenStable();
+    button('Clear link').click();
+    button('Save').click();
+    await fixture.whenStable();
+    expect(update).toHaveBeenLastCalledWith(1, { title: task.title, due_date: null, source_note_id: null });
+    expect(page.querySelector('a[href*="?note=7"]')).toBeNull();
+  });
+
   it('shows overdue tasks first in Today and sorts future open tasks in Upcoming', async () => {
     const localDate = (offset: number) => {
       const date = new Date();
@@ -16,12 +64,12 @@ describe('Personal tasks', () => {
       return formatDate(date, 'yyyy-MM-dd', 'en-US');
     };
     const tasks: Task[] = [
-      { id: 1, title: 'Later task', due_date: localDate(3), completed: false, source_note_id: 7 },
-      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false, source_note_id: null },
-      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false, source_note_id: null },
-      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false, source_note_id: null },
-      { id: 5, title: 'Undated task', due_date: null, completed: false, source_note_id: null },
-      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true, source_note_id: null },
+      { id: 1, title: 'Later task', due_date: localDate(3), completed: false, priority: 'medium', source_note_id: 7 },
+      { id: 2, title: 'Overdue task', due_date: localDate(-1), completed: false, priority: 'medium', source_note_id: null },
+      { id: 3, title: 'Due today task', due_date: localDate(0), completed: false, priority: 'medium', source_note_id: null },
+      { id: 4, title: 'Tomorrow task', due_date: localDate(1), completed: false, priority: 'medium', source_note_id: null },
+      { id: 5, title: 'Undated task', due_date: null, completed: false, priority: 'medium', source_note_id: null },
+      { id: 6, title: 'Finished task', due_date: localDate(-1), completed: true, priority: 'medium', source_note_id: null },
     ];
     TestBed.configureTestingModule({
       imports: [Tasks],
@@ -56,7 +104,7 @@ describe('Personal tasks', () => {
   });
 
   it('adds, schedules, completes, reopens, and deletes a task', async () => {
-    let entry: Task = { id: 1, title: 'Renew passport', completed: false, due_date: null, source_note_id: null };
+    let entry: Task = { id: 1, title: 'Renew passport', completed: false, priority: 'medium', due_date: null, source_note_id: null };
     const create = vi.fn(() => of({ data: entry }));
     const update = vi.fn((_id: number, changes: Partial<Task>) => {
       entry = { ...entry, ...changes };
@@ -85,6 +133,7 @@ describe('Personal tasks', () => {
     await fixture.whenStable();
     expect(create).toHaveBeenCalledWith(entry.title);
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain(entry.title);
+    expect(page.textContent).toContain('Medium priority');
 
     page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
     await fixture.whenStable();
@@ -94,9 +143,14 @@ describe('Personal tasks', () => {
     const dueDate = formatDate(yesterday, 'yyyy-MM-dd', 'en-US');
     dateInput.value = dueDate;
     dateInput.dispatchEvent(new Event('input'));
+    const priority = page.querySelector<HTMLSelectElement>('#task-priority')!;
+    expect(priority.value).toBe('medium');
+    priority.value = 'high';
+    priority.dispatchEvent(new Event('change'));
     dateInput.form!.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
-    expect(update).toHaveBeenCalledWith(1, { title: entry.title, due_date: dueDate });
+    expect(update).toHaveBeenCalledWith(1, { title: entry.title, due_date: dueDate, priority: 'high' });
+    expect(page.textContent).toContain('High priority');
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain('Overdue');
 
     page.querySelector<HTMLButtonElement>('[aria-label="Complete Renew passport"]')!.click();

@@ -82,12 +82,68 @@
             @if (editDueDate.value) {
               <button pButton type="button" [text]="true" [disabled]="busy()" (click)="editDueDate.reset()">Clear date</button>
             }
+            <fieldset class="flex items-center gap-2" [disabled]="busy()">
+              <label for="task-priority" class="text-sm">Priority</label>
+              <select id="task-priority" class="rounded-md border border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-2 py-2 text-sm"
+                [formControl]="editPriority">
+                @for (priority of priorities; track priority) {
+                  <option [value]="priority">{{ priority | titlecase }}</option>
+                }
+              </select>
+            </fieldset>
+            <fieldset class="grid w-full gap-2 rounded-lg border border-[var(--alcove-border)] p-3" [disabled]="busy()">
+              <legend class="px-1 text-sm font-semibold">Source note</legend>
+              @if (selectedSource(); as source) {
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="min-w-0 wrap-anywhere text-sm">{{ source.title }}</span>
+                  <button pButton type="button" [text]="true" (click)="selectedSource.set(null)">Clear link</button>
+                </div>
+              }
+              <div class="flex flex-wrap gap-2">
+                <label for="task-note-search" class="sr-only">Search workspace notes</label>
+                <input pInputText id="task-note-search" type="search" class="min-w-0 flex-1"
+                  [formControl]="noteSearch" placeholder="Search workspace notes"
+                  (keydown.enter)="$event.preventDefault(); searchSourceNotes()" />
+                <button pButton type="button" [outlined]="true" (click)="searchSourceNotes()">Search</button>
+              </div>
+              @if (loadingNoteChoices()) {
+                <p class="text-sm" role="status">Loading notes…</p>
+              } @else if (noteChoicesError()) {
+                <p class="text-sm text-[var(--alcove-error)]" role="alert">{{ noteChoicesError() }}</p>
+                <button pButton type="button" [text]="true" class="justify-self-start" (click)="searchSourceNotes()">Retry</button>
+              } @else if (noteChoices(); as choices) {
+                <ul class="max-h-48 overflow-y-auto">
+                  @for (note of choices.data; track note.id) {
+                    <li>
+                      <button pButton type="button" class="w-full justify-start wrap-anywhere text-left"
+                        [text]="selectedSource()?.id !== note.id" [attr.aria-pressed]="selectedSource()?.id === note.id"
+                        (click)="selectedSource.set(note)">{{ note.title }}</button>
+                    </li>
+                  } @empty {
+                    <li class="text-sm text-[var(--alcove-muted)]">No notes found.</li>
+                  }
+                </ul>
+                @if (choices.meta.last_page > 1) {
+                  <div class="flex flex-wrap gap-2" role="group" aria-label="Source note pages">
+                    <button pButton type="button" [text]="true" [disabled]="choices.meta.current_page <= 1"
+                      (click)="loadSourceNotes(choices.meta.current_page - 1)">Previous</button>
+                    <button pButton type="button" [text]="true" [disabled]="choices.meta.current_page >= choices.meta.last_page"
+                      (click)="loadSourceNotes(choices.meta.current_page + 1)">Next</button>
+                  </div>
+                }
+              }
+            </fieldset>
             <button pButton type="submit" [disabled]="busy()">Save</button>
             <button pButton type="button" [text]="true" [disabled]="busy()" (click)="cancelEdit()">Cancel</button>
           </form>
         } @else {
           <div class="min-w-0 flex-1 wrap-anywhere">
-            <p class="text-sm">{{ task.title }}</p>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p class="text-sm">{{ task.title }}</p>
+              <span class="rounded-md bg-[var(--alcove-canvas)] px-2 py-0.5 text-xs text-[var(--alcove-muted)]">
+                {{ task.priority | titlecase }} priority
+              </span>
+            </div>
             @if (task.due_date; as date) {
               <p class="mt-1 text-xs"
                 [class.text-[var(--alcove-error)]]="!task.completed && date < today()"
