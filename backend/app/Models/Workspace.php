@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -13,6 +14,12 @@ class Workspace extends Model
     public static function personalFor(User $owner): self
     {
         return self::query()->where('owner_id', $owner->id)->where('type', 'personal')->firstOrFail();
+    }
+
+    // Shared workspaces are accessible to their owner until memberships are added.
+    public function scopeOwnedShared(Builder $query, User $owner): Builder
+    {
+        return $query->where('owner_id', $owner->id)->where('type', 'shared');
     }
 
     // Notes stored in this workspace.

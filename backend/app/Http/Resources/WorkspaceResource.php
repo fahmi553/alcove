@@ -14,6 +14,7 @@ class WorkspaceResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'type' => $this->type,
+            'role' => $this->when($this->type === 'shared', 'owner'),
         ];
     }
 }

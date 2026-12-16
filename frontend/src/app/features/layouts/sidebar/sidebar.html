@@ -19,5 +19,12 @@
       <i class="pi pi-folder" aria-hidden="true"></i>
       Personal Workspace
     </a>
+    @for (workspace of directory.shared(); track workspace.id) {
+      <a class="nav-link" [routerLink]="['/workspaces/shared', workspace.id]" routerLinkActive="is-active"
+        ariaCurrentWhenActive="page" (click)="mobileOpen.set(false)">
+        <i class="pi pi-folder" aria-hidden="true"></i>
+        <span class="min-w-0 wrap-anywhere">{{ workspace.name }}</span>
+      </a>
+    }
   </nav>
 </aside>

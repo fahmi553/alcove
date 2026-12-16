@@ -16,6 +16,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/personal-workspace/personal-workspace').then((m) => m.PersonalWorkspace),
   },
   {
+    path: 'workspaces/shared/:id',
+    loadComponent: () => import('./features/shared-workspace/shared-workspace').then(m => m.SharedWorkspace),
+  },
+  {
     path: '',
     pathMatch: 'full',
     loadComponent: () => import('./features/dashboard/dashboard').then((m) => m.Dashboard),

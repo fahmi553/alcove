@@ -25,6 +25,11 @@ Route::post('/v1/logout', [AuthController::class, 'logout'])
     ->middleware('auth:sanctum');
 Route::get('/v1/workspaces/personal', [WorkspaceController::class, 'personal'])
     ->middleware('auth:sanctum');
+Route::prefix('/v1/workspaces/shared')->middleware('auth:sanctum')->group(function () {
+    Route::get('/', [WorkspaceController::class, 'shared']);
+    Route::post('/', [WorkspaceController::class, 'storeShared']);
+    Route::get('/{workspace}', [WorkspaceController::class, 'showShared'])->whereNumber('workspace');
+});
 Route::prefix('/v1/workspaces/personal/tasks')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [TaskController::class, 'index']);
     Route::get('/completed-history', [TaskController::class, 'completedHistory']);

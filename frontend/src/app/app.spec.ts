@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { App } from './app';
 import { AuthService } from './core/services/auth-service';
+import { WorkspaceService } from './core/services/workspace-service';
 import { UnsavedChanges } from './core/guards/unsaved-changes';
 
 describe('App', () => {
@@ -16,6 +17,7 @@ describe('App', () => {
       imports: [App],
       providers: [
         provideRouter([]),
+        { provide: WorkspaceService, useValue: { listShared: () => of({ data: [] }) } },
         { provide: AuthService, useValue: { getCurrentUser: () => currentUser, logout: () => logout } },
       ],
     })
