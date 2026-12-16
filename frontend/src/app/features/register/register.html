@@ -1,7 +1,10 @@
-<section class="login-layout" aria-label="Create an Alcove account">
+<section class="login-layout" aria-labelledby="register-title">
   <div class="login-form-panel">
     <form class="login-form" [formGroup]="form" (ngSubmit)="submit()">
-      <h2>Create account</h2>
+      <div class="auth-heading">
+        <img src="/Alcove.png" alt="" width="42" height="30" />
+        <h2 id="register-title">Create account</h2>
+      </div>
 
       @let nameError = fieldError('name');
       @let emailError = fieldError('email');
@@ -52,8 +55,4 @@
     </form>
   </div>
 
-  <div class="login-brand">
-    <img src="/Alcove.png" alt="" width="144" height="103" />
-    <p>Make space for what matters.</p>
-  </div>
 </section>
