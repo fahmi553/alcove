@@ -13,7 +13,7 @@ import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
-import { taskPriorities, type Task, type TaskPriority, type TaskRepeat, type TaskStatus, type TaskStep } from '../../model/task.model';
+import { taskPriorities, type Task, type TaskPriority, type TaskRepeat, type TaskRepeatRule, type TaskStatus, type TaskStep } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { Dropdown } from '../../shared/dropdown/dropdown';
 
@@ -67,12 +67,27 @@ export class Tasks {
     label: value.charAt(0).toUpperCase() + value.slice(1),
   }));
   protected readonly editPriority = new FormControl<TaskPriority>('medium', { nonNullable: true });
-  protected readonly editRepeat = new FormControl<TaskRepeat | ''>('', { nonNullable: true });
+  protected readonly editRepeat = new FormControl<'' | 'daily' | 'weekly' | 'custom'>('', { nonNullable: true });
   protected readonly repeatOptions = [
     { label: 'Does not repeat', value: '' as const },
-    { label: 'Weekly on the due date’s weekday', value: 'weekly_fixed' as const },
-    { label: 'One week after completion', value: 'weekly_after_completion' as const },
+    { label: 'Daily', value: 'daily' as const },
+    { label: 'Weekly', value: 'weekly' as const },
+    { label: 'Custom', value: 'custom' as const },
   ];
+  protected readonly repeatKind = new FormControl<TaskRepeatRule['kind']>('interval', { nonNullable: true });
+  protected readonly repeatKinds = [
+    { label: 'At a fixed interval', value: 'interval' as const },
+    { label: 'On selected weekdays', value: 'weekdays' as const },
+    { label: 'After completion', value: 'after_completion' as const },
+  ];
+  protected readonly repeatEvery = new FormControl<number | null>(1);
+  protected readonly repeatUnit = new FormControl<'days' | 'weeks'>('days', { nonNullable: true });
+  protected readonly repeatUnits = [
+    { label: 'Days', value: 'days' as const },
+    { label: 'Weeks', value: 'weeks' as const },
+  ];
+  protected readonly weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  protected readonly selectedWeekdays = signal<number[]>([]);
   protected readonly noteSearch = new FormControl('', { nonNullable: true });
   protected readonly selectedSource = signal<Pick<NoteSummary, 'id' | 'title'> | null>(null);
   protected readonly noteChoices = signal<NotePage | null>(null);
@@ -151,7 +166,7 @@ export class Tasks {
     this.editTitle.setValue(task.title);
     this.editDueDate.setValue(task.due_date ?? '');
     this.editPriority.setValue(task.priority);
-    this.editRepeat.setValue(task.repeat_mode ?? '');
+    this.loadRepeat(task);
     this.selectedSource.set(task.source_note_id === null ? null : {
       id: task.source_note_id,
       title: task.source_note_title ?? 'Linked note',
@@ -175,6 +190,10 @@ export class Tasks {
     this.editDueDate.reset();
     this.editPriority.reset();
     this.editRepeat.reset();
+    this.repeatKind.reset();
+    this.repeatEvery.reset(1);
+    this.repeatUnit.reset();
+    this.selectedWeekdays.set([]);
     this.sourceNotesRequest?.unsubscribe();
     this.selectedSource.set(null);
     this.noteChoices.set(null);
@@ -205,18 +224,25 @@ export class Tasks {
 
     const task = this.editingTask();
     const sourceNoteId = this.selectedSource()?.id ?? null;
-    const repeatMode = this.editRepeat.value || null;
-    if (repeatMode === 'weekly_fixed' && !this.editDueDate.value) {
-      this.error.set('Set a due date for a fixed weekly repeat.');
+    const repeatRule = this.draftRepeatRule();
+    if (repeatRule === undefined) return;
+    if (this.needsRepeatDate() && !this.editDueDate.value) {
+      this.error.set('Set a due date for this repeat schedule.');
       return;
     }
 
+    const keepLegacyCompletion = task?.repeat_mode === 'weekly_after_completion'
+      && repeatRule?.kind === 'after_completion' && repeatRule.every === 1 && repeatRule.unit === 'weeks';
+    const repeatMode = this.editRepeat.value === 'weekly' ? 'weekly_fixed' as const
+      : keepLegacyCompletion ? 'weekly_after_completion' as const : null;
+    const rule = keepLegacyCompletion ? null : repeatRule;
     const dueDate = this.editDueDate.value || null;
     if (this.creating()) {
       this.run(this.service.create(title, sourceNoteId ?? undefined, {
         due_date: dueDate,
         priority: this.editPriority.value,
         repeat_mode: repeatMode,
+        ...(rule ? { repeat_rule: rule } : {}),
       }), ({ data }) => {
         this.tasks.update(tasks => [...tasks, data]);
         this.cancelEdit();
@@ -230,12 +256,79 @@ export class Tasks {
       due_date: dueDate,
       ...(task.priority !== this.editPriority.value ? { priority: this.editPriority.value } : {}),
       ...(task.repeat_mode !== repeatMode ? { repeat_mode: repeatMode } : {}),
+      ...(JSON.stringify(task.repeat_rule ?? null) !== JSON.stringify(rule) ? { repeat_rule: rule } : {}),
       ...(task.source_note_id !== sourceNoteId ? { source_note_id: sourceNoteId } : {}),
     };
     this.run(this.service.update(task.id, changes), ({ data }) => {
       this.replace(data);
       this.cancelEdit();
     }, 'Could not save the task. Try again.');
+  }
+
+  protected needsRepeatDate(): boolean {
+    const mode = this.editRepeat.value;
+    return mode === 'weekly' || mode === 'daily' || (mode === 'custom' && this.repeatKind.value !== 'after_completion');
+  }
+
+  protected toggleWeekday(day: number): void {
+    this.selectedWeekdays.update(days => days.includes(day) ? days.filter(item => item !== day) : [...days, day].sort());
+  }
+
+  protected repeatLabel(task: Task): string {
+    const rule = task.repeat_rule;
+    if (rule?.kind === 'weekdays') return `Repeats ${rule.weekdays.map(day => this.weekdays[day - 1]).join(', ')}`;
+    if (rule?.kind === 'interval' && rule.every === 1 && rule.unit === 'days') return 'Repeats daily';
+    if (rule) {
+      const duration = rule.every === 1 ? rule.unit.slice(0, -1) : rule.unit;
+      return rule.kind === 'interval'
+        ? `Repeats every ${rule.every} ${duration}`
+        : `Repeats ${rule.every} ${duration} after completion`;
+    }
+    return task.repeat_mode === 'weekly_fixed' ? 'Repeats weekly'
+      : task.repeat_mode === 'weekly_after_completion' ? 'Repeats one week after completion' : '';
+  }
+
+  // Read existing weekly tasks into the same controls as new repeat rules.
+  private loadRepeat(task: Task): void {
+    const rule = task.repeat_rule;
+    if (rule?.kind === 'interval' && rule.every === 1 && rule.unit === 'days') {
+      this.editRepeat.setValue('daily');
+    } else if (rule) {
+      this.editRepeat.setValue('custom');
+      this.repeatKind.setValue(rule.kind);
+      if (rule.kind === 'weekdays') {
+        this.selectedWeekdays.set(rule.weekdays);
+      } else {
+        this.repeatEvery.setValue(rule.every);
+        this.repeatUnit.setValue(rule.unit);
+      }
+    } else if (task.repeat_mode === 'weekly_after_completion') {
+      this.editRepeat.setValue('custom');
+      this.repeatKind.setValue('after_completion');
+      this.repeatEvery.setValue(1);
+      this.repeatUnit.setValue('weeks');
+    } else {
+      this.editRepeat.setValue(task.repeat_mode === 'weekly_fixed' ? 'weekly' : '');
+    }
+  }
+
+  private draftRepeatRule(): TaskRepeatRule | null | undefined {
+    if (this.editRepeat.value === 'daily') return { kind: 'interval', every: 1, unit: 'days' };
+    if (this.editRepeat.value !== 'custom') return null;
+
+    const kind = this.repeatKind.value;
+    if (kind === 'weekdays') {
+      const weekdays = this.selectedWeekdays();
+      if (weekdays.length) return { kind, weekdays };
+      this.error.set('Select at least one weekday.');
+      return undefined;
+    }
+    const every = this.repeatEvery.value;
+    if (every !== null && Number.isSafeInteger(every) && every > 0) {
+      return { kind, every, unit: this.repeatUnit.value };
+    }
+    this.error.set('Enter a whole repeat interval of at least 1.');
+    return undefined;
   }
 
   protected toggle(task: Task): void {
@@ -258,7 +351,7 @@ export class Tasks {
       const confirmed = await this.confirmation.ask({
         title: 'Complete this task?',
         message: `${count} Completing the task leaves unfinished steps unchecked.`
-          + (task.repeat_mode ? ' If the next occurrence hasn’t been scheduled yet, completing this task schedules it.' : ''),
+          + (task.repeat_mode || task.repeat_rule ? ' If the next occurrence hasn’t been scheduled yet, completing this task schedules it.' : ''),
         confirmLabel: 'Complete task',
         destructive: false,
       });
@@ -268,7 +361,7 @@ export class Tasks {
     const changes = {
       completed,
       ...(inProgress !== task.in_progress ? { in_progress: inProgress } : {}),
-      ...(completed && task.repeat_mode ? { completed_on: this.today() } : {}),
+      ...(completed && (task.repeat_mode || task.repeat_rule) ? { completed_on: this.today() } : {}),
     };
     this.run(this.service.update(task.id, changes), ({ data, repeat }) => {
       this.tasks.update(tasks => {

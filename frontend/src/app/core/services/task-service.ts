@@ -12,14 +12,14 @@ export class TaskService {
     return this.http.get<{ data: Task[] }>(this.url, this.options);
   }
 
-  create(title: string, sourceNoteId?: number, details?: Pick<Task, 'due_date' | 'repeat_mode' | 'priority'>) {
+  create(title: string, sourceNoteId?: number, details?: Pick<Task, 'due_date' | 'repeat_mode' | 'repeat_rule' | 'priority'>) {
     const task = { title, ...details, ...(sourceNoteId === undefined ? {} : { source_note_id: sourceNoteId }) };
     return this.http.post<{ data: Task }>(this.url, task, this.options);
   }
 
   update(
     id: number,
-    changes: Partial<Pick<Task, 'title' | 'completed' | 'in_progress' | 'due_date' | 'source_note_id' | 'priority' | 'repeat_mode'>>
+    changes: Partial<Pick<Task, 'title' | 'completed' | 'in_progress' | 'due_date' | 'source_note_id' | 'priority' | 'repeat_mode' | 'repeat_rule'>>
       & { completed_on?: string },
   ) {
     return this.http.patch<TaskUpdateResponse>(`${this.url}/${id}`, changes, this.options);

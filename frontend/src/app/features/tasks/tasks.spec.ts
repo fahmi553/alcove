@@ -57,10 +57,11 @@ describe('Personal tasks', () => {
     expect(titles()).toEqual(['Dated high', 'Undated high', 'Dated low']);
   });
 
-  it('opens creation with Add task and saves a due date before creating', async () => {
+  it('opens creation with Add task and saves a custom weekday schedule', async () => {
     const task: Task = {
       id: 1, title: 'Renew passport', completed: false, in_progress: false, due_date: '2026-12-21',
-      source_note_id: null, priority: 'medium', repeat_mode: null, steps: [],
+      source_note_id: null, priority: 'medium', repeat_mode: null,
+      repeat_rule: { kind: 'weekdays', weekdays: [1, 3, 5] }, steps: [],
     };
     const create = vi.fn(() => of({ data: task }));
     TestBed.configureTestingModule({
@@ -84,12 +85,28 @@ describe('Personal tasks', () => {
     const date = page.querySelector<HTMLInputElement>('#task-due-date')!;
     date.value = task.due_date!;
     date.dispatchEvent(new Event('input'));
+    Array.from(page.querySelectorAll('summary')).find(summary => summary.textContent?.trim() === 'Repeat')!.click();
+    const choose = async (id: string, label: string) => {
+      page.querySelector<HTMLElement>(id)!.click();
+      await fixture.whenStable();
+      Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+        .find(option => option.textContent?.trim() === label)!.click();
+      await fixture.whenStable();
+    };
+    expect(page.querySelector('#task-repeat-kind')).toBeNull();
+    await choose('#task-repeat', 'Custom');
+    await choose('#task-repeat-kind', 'On selected weekdays');
+    const days = Array.from(page.querySelectorAll<HTMLButtonElement>('[aria-label="Repeat weekdays"] button'));
+    for (const label of ['Mon', 'Wed', 'Fri']) {
+      days.find(button => button.textContent?.trim() === label)!.click();
+    }
     Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Create task')!.click();
     await fixture.whenStable();
     expect(create).toHaveBeenCalledWith(task.title, undefined, {
-      due_date: task.due_date, priority: 'medium', repeat_mode: null,
+      due_date: task.due_date, priority: 'medium', repeat_mode: null, repeat_rule: task.repeat_rule,
     });
     expect(page.querySelector('[aria-labelledby="open-tasks"] time')?.getAttribute('datetime')).toBe(task.due_date);
+    expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain('Repeats Mon, Wed, Fri');
   });
 
   it('shows in-progress status in the list and confirms completion from the row menu', async () => {

@@ -87,11 +87,17 @@ class TaskController
         }
     }
 
-    // A fixed weekly repeat needs a date to establish its weekday.
+    // A fixed schedule needs a date to anchor the next occurrence.
     private function checkRepeatDate(Task $task): void
     {
+        if ($task->repeat_rule !== null && $task->repeat_mode !== null) {
+            throw ValidationException::withMessages(['repeat_rule' => 'Choose one repeat schedule.']);
+        }
         if ($task->repeat_mode === Task::WEEKLY_FIXED && $task->due_date === null) {
             throw ValidationException::withMessages(['due_date' => 'Set a due date for a fixed weekly repeat.']);
+        }
+        if ($task->repeat_rule !== null && $task->repeat_rule['kind'] !== 'after_completion' && $task->due_date === null) {
+            throw ValidationException::withMessages(['due_date' => 'Set a due date for a fixed schedule.']);
         }
     }
 }

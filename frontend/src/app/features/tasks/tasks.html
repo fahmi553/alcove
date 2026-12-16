@@ -101,6 +101,11 @@
             @if (task.steps.length) {
               <span>{{ completedSteps().get(task.id) }} of {{ task.steps.length }} done</span>
             }
+            @if (repeatLabel(task); as schedule) {
+              <span class="inline-flex items-center gap-1">
+                <i class="pi pi-refresh" aria-hidden="true"></i>{{ schedule }}
+              </span>
+            }
             @if (task.source_note_id; as noteId) {
               <a routerLink="/workspaces/personal/notes" [queryParams]="{ note: noteId }"
                 class="inline-flex items-center gap-1 text-[var(--alcove-accent)] underline">Open source note</a>
@@ -138,12 +143,12 @@
         <div class="grid content-start gap-2">
           <label for="task-due-date" class="text-sm font-semibold">
             Due date
-            @if (editRepeat.value === 'weekly_fixed') {
+            @if (needsRepeatDate()) {
               <span class="text-[var(--alcove-error)]" aria-hidden="true">*</span>
             }
           </label>
           <input pInputText id="task-due-date" type="date" class="min-w-0" [formControl]="editDueDate" [readOnly]="busy()"
-            [attr.aria-required]="editRepeat.value === 'weekly_fixed' ? 'true' : null" />
+            [attr.aria-required]="needsRepeatDate() ? 'true' : null" />
           @if (editDueDate.value) {
             <button pButton type="button" [text]="true" class="justify-self-start" [disabled]="busy()"
               (click)="editDueDate.reset()">Clear date</button>
@@ -190,13 +195,47 @@
 
     <!-- Optional task settings -->
     <details class="mt-4 rounded-lg border border-[var(--alcove-border)] px-3 py-2">
-      <summary class="cursor-pointer py-2 text-sm font-semibold">Repeat</summary>
-      <fieldset class="flex flex-wrap items-center gap-2" [disabled]="busy()">
-        <span id="task-repeat-label" class="text-sm">Repeat</span>
-        <app-dropdown inputId="task-repeat" class="min-w-0 flex-1"
+      <summary class="cursor-pointer py-2 text-sm font-semibold">
+        Repeat
+        @if (editingTask(); as task) {
+          @if (repeatLabel(task); as schedule) {
+            <span class="ms-1 text-xs font-normal text-[var(--alcove-muted)]">· {{ schedule }}</span>
+          }
+        }
+      </summary>
+      <fieldset class="grid min-w-0 gap-3 pb-2 pt-1" [disabled]="busy()">
+        <span id="task-repeat-label" class="sr-only">Repeat</span>
+        <app-dropdown inputId="task-repeat"
           [options]="repeatOptions" [control]="editRepeat" [readOnly]="busy()" />
-        @if (editRepeat.value === 'weekly_fixed') {
-          <p id="task-repeat-hint" class="w-full text-sm text-[var(--alcove-muted)]">Set a due date to choose the weekday.</p>
+        @if (editRepeat.value === 'custom') {
+          <div class="grid gap-2">
+            <span id="task-repeat-kind-label" class="text-sm">Schedule type</span>
+            <app-dropdown inputId="task-repeat-kind" [options]="repeatKinds" [control]="repeatKind" [readOnly]="busy()" />
+          </div>
+          @if (repeatKind.value === 'weekdays') {
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Repeat weekdays">
+              @for (day of weekdays; track day; let index = $index) {
+                <button pButton type="button" class="min-h-11 min-w-11" [outlined]="!selectedWeekdays().includes(index + 1)"
+                  [attr.aria-pressed]="selectedWeekdays().includes(index + 1)"
+                  (click)="toggleWeekday(index + 1)">{{ day }}</button>
+              }
+            </div>
+          } @else {
+            <div class="grid grid-cols-2 items-end gap-2">
+              <div class="grid min-w-0 gap-2">
+                <label for="task-repeat-every" class="text-sm">Every</label>
+                <input pInputText id="task-repeat-every" type="number" min="1" step="1" class="min-w-0"
+                  [formControl]="repeatEvery" [readOnly]="busy()" />
+              </div>
+              <div class="grid min-w-0 gap-2">
+                <span id="task-repeat-unit-label" class="text-sm">Unit</span>
+                <app-dropdown inputId="task-repeat-unit" [options]="repeatUnits" [control]="repeatUnit" [readOnly]="busy()" />
+              </div>
+            </div>
+          }
+        }
+        @if (needsRepeatDate()) {
+          <p class="text-sm text-[var(--alcove-muted)]">The due date sets the first occurrence.</p>
         }
       </fieldset>
     </details>

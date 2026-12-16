@@ -13,6 +13,43 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_expanded_repeat_rules_schedule_the_next_occurrence(): void
+    {
+        $owner = User::factory()->create();
+        Workspace::createPersonalFor($owner);
+        $this->actingAs($owner, 'web');
+
+        $cases = [
+            [['kind' => 'interval', 'every' => 1, 'unit' => 'days'], '2026-12-07', '2026-12-24'],
+            [['kind' => 'interval', 'every' => 3, 'unit' => 'days'], '2026-12-07', '2026-12-25'],
+            [['kind' => 'interval', 'every' => 2, 'unit' => 'weeks'], '2026-12-07', '2027-01-04'],
+            [['kind' => 'weekdays', 'weekdays' => [1, 3, 5]], '2026-12-07', '2026-12-25'],
+            [['kind' => 'after_completion', 'every' => 3, 'unit' => 'days'], null, '2026-12-26'],
+        ];
+
+        foreach ($cases as [$rule, $firstDate, $nextDate]) {
+            $id = $this->postJson(self::TASKS, ['title' => 'Chore', 'due_date' => $firstDate, 'repeat_rule' => $rule])
+                ->assertCreated()->json('data.id');
+            $this->patchJson(self::TASKS.'/'.$id, ['completed' => true, 'completed_on' => '2026-12-23'])
+                ->assertOk()->assertJsonPath('repeat.next.due_date', $nextDate)
+                ->assertJsonPath('repeat.next.repeat_rule', $rule);
+        }
+    }
+
+    public function test_custom_repeat_rules_validate_required_fields(): void
+    {
+        $owner = User::factory()->create();
+        Workspace::createPersonalFor($owner);
+        $this->actingAs($owner, 'web');
+
+        $this->postJson(self::TASKS, ['title' => 'Chore', 'repeat_rule' => ['kind' => 'weekdays', 'weekdays' => []]])
+            ->assertUnprocessable()->assertJsonValidationErrors('repeat_rule.weekdays');
+        $this->postJson(self::TASKS, ['title' => 'Chore', 'repeat_rule' => ['kind' => 'interval', 'every' => 0]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['repeat_rule.every', 'repeat_rule.unit']);
+        $this->postJson(self::TASKS, ['title' => 'Chore', 'repeat_rule' => ['kind' => 'weekdays', 'weekdays' => [1, 3]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('due_date');
+    }
+
     public function test_task_details_can_be_set_on_creation(): void
     {
         $owner = User::factory()->create();
