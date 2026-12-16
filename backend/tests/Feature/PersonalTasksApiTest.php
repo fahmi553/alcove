@@ -13,6 +13,42 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_completed_history_uses_the_completion_time_and_keeps_legacy_tasks(): void
+    {
+        $this->freezeSecond();
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $other = Workspace::createPersonalFor(User::factory()->create());
+        $open = $workspace->tasks()->create(['title' => 'Open']);
+        $recent = $workspace->tasks()->create(['title' => 'Recent']);
+        $older = $workspace->tasks()->create(['title' => 'Older', 'completed' => true]);
+        $older->forceFill(['completed_at' => now()->subDays(7)->subSecond()])->save();
+        $legacy = $workspace->tasks()->create(['title' => 'Legacy', 'completed' => true]);
+        $other->tasks()->create(['title' => 'Private', 'completed' => true]);
+        $this->actingAs($owner, 'web');
+
+        $recentPath = self::TASKS.'/'.$recent->id;
+        $completion = $this->patchJson($recentPath, ['completed' => true])->assertOk()->json('data.completed_at');
+        $this->assertNotNull($completion);
+        $this->patchJson($recentPath, ['title' => 'Updated recent title'])
+            ->assertOk()->assertJsonPath('data.completed_at', $completion);
+        $this->getJson(self::TASKS)->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $open->id)->assertJsonPath('data.1.id', $recent->id);
+
+        $historyPath = self::TASKS.'/completed-history';
+        $this->getJson($historyPath)->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $older->id)->assertJsonPath('data.1.id', $legacy->id)
+            ->assertJsonPath('meta.current_page', 1);
+
+        $this->travel(7)->days();
+        $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
+        $this->travel(1)->seconds();
+        $this->getJson(self::TASKS)->assertJsonCount(1, 'data');
+        $this->getJson($historyPath)->assertJsonCount(3, 'data')->assertJsonPath('data.0.id', $recent->id);
+        $this->patchJson($recentPath, ['completed' => false])->assertOk()->assertJsonPath('data.completed_at', null);
+        $this->getJson($historyPath)->assertJsonCount(2, 'data');
+    }
+
     public function test_expanded_repeat_rules_schedule_the_next_occurrence(): void
     {
         $owner = User::factory()->create();

@@ -17,6 +17,7 @@ export interface Task {
   title: string;
   completed: boolean;
   in_progress: boolean;
+  completed_at?: string | null;
   priority: TaskPriority;
   repeat_mode: TaskRepeat | null;
   repeat_rule?: TaskRepeatRule | null;
@@ -29,4 +30,9 @@ export interface Task {
 export interface TaskUpdateResponse {
   data: Task;
   repeat?: { next?: Task; removed_id?: number; kept_next?: boolean };
+}
+
+export interface TaskHistoryPage {
+  data: Task[];
+  meta: { current_page: number; last_page: number; per_page: number; total: number };
 }

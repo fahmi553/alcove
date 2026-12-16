@@ -25,6 +25,47 @@ describe('Personal tasks', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it('collapses recent completions and loads older tasks a page at a time', async () => {
+    const recent: Task = {
+      id: 1, title: 'Recent task', completed: true, in_progress: false, completed_at: '2026-12-16T10:00:00Z',
+      priority: 'medium', due_date: null, repeat_mode: null, source_note_id: null, steps: [],
+    };
+    const completedHistory = vi.fn((page: number) => of({
+      data: [{ ...recent, id: page + 1, title: `Older task ${page}`, completed_at: '2026-12-08T10:00:00Z' }],
+      meta: { current_page: page, last_page: 2, per_page: 20, total: 21 },
+    }));
+    TestBed.configureTestingModule({
+      imports: [Tasks],
+      providers: [
+        provideRouter([]),
+        { provide: TaskService, useValue: { list: () => of({ data: [recent] }), completedHistory } },
+      ],
+    });
+    TestBed.inject(Session).confirmSignIn();
+    const fixture = TestBed.createComponent(Tasks);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const click = (label: string) => Array.from(page.querySelectorAll('button'))
+      .find(button => button.textContent?.trim() === label)!.click();
+    const recentSection = page.querySelector('[aria-labelledby="completed-tasks"]');
+    expect(recentSection?.querySelector('details')?.open).toBe(false);
+    expect(recentSection?.textContent).toContain('Last 7 days (1)');
+    expect(completedHistory).not.toHaveBeenCalled();
+
+    click('Completed history');
+    await fixture.whenStable();
+    expect(completedHistory).toHaveBeenCalledWith(1);
+    expect(page.textContent).toContain('Older task 1');
+    click('Next');
+    await fixture.whenStable();
+    expect(completedHistory).toHaveBeenLastCalledWith(2);
+    expect(page.textContent).toContain('Older task 2');
+    expect(page.textContent).not.toContain('Older task 1');
+    click('Back to tasks');
+    await fixture.whenStable();
+    expect(page.querySelector('[aria-labelledby="completed-tasks"]')).not.toBeNull();
+  });
+
   it('sorts by due date by default and can switch to priority', async () => {
     const task: Task = {
       id: 1, title: 'Undated high', completed: false, in_progress: false, due_date: null,
@@ -172,7 +213,11 @@ describe('Personal tasks', () => {
     const fixture = TestBed.createComponent(Tasks);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
+    page.querySelector<HTMLButtonElement>('[aria-label="Open Renew passport"]')!.click();
+    await fixture.whenStable();
+    expect(page.querySelector('#task-details-form')).toBeNull();
+    expect(page.querySelector('#step-title-1')).toBeNull();
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Edit task')!.click();
     await fixture.whenStable();
     const input = page.querySelector<HTMLInputElement>('#step-title-1')!;
     input.value = step.title;
@@ -180,6 +225,9 @@ describe('Personal tasks', () => {
     await fixture.whenStable();
     expect(addStep).toHaveBeenCalledWith(1, step.title);
     expect(page.querySelector('[aria-labelledby="task-steps-title"]')?.textContent).toContain('0 of 1 done');
+    expect(page.querySelector('[aria-label="Complete step Take a photo"]')).toBeNull();
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Cancel')!.click();
+    await fixture.whenStable();
 
     page.querySelector<HTMLButtonElement>('[aria-label="Complete step Take a photo"]')!.click();
     await fixture.whenStable();
@@ -280,7 +328,6 @@ describe('Personal tasks', () => {
     const fixture = TestBed.createComponent(Tasks);
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
-    const edit = () => page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
     const button = (label: string) => Array.from(page.querySelectorAll('button'))
       .find(item => item.textContent?.trim() === label)!;
     const openSourcePicker = async () => {
@@ -289,7 +336,9 @@ describe('Personal tasks', () => {
       await fixture.whenStable();
     };
 
-    edit();
+    page.querySelector<HTMLButtonElement>('[aria-label="Open Renew passport"]')!.click();
+    await fixture.whenStable();
+    button('Edit task').click();
     await fixture.whenStable();
     await openSourcePicker();
     await vi.waitFor(() => expect(listNotes).toHaveBeenCalledWith(1, '', null));
@@ -301,7 +350,7 @@ describe('Personal tasks', () => {
     expect(update).toHaveBeenCalledWith(1, { title: task.title, due_date: null, source_note_id: 7 });
     expect(page.querySelector('a[href*="?note=7"]')).not.toBeNull();
 
-    edit();
+    button('Edit task').click();
     await fixture.whenStable();
     await openSourcePicker();
     button('Clear link').click();
@@ -393,7 +442,9 @@ describe('Personal tasks', () => {
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain(entry.title);
     expect(page.textContent).toContain('Medium priority');
 
-    page.querySelector<HTMLButtonElement>('[aria-label="Edit Renew passport"]')!.click();
+    page.querySelector<HTMLButtonElement>('[aria-label="Open Renew passport"]')!.click();
+    await fixture.whenStable();
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Edit task')!.click();
     await fixture.whenStable();
     const dateInput = page.querySelector<HTMLInputElement>('#task-due-date')!;
     const yesterday = new Date();
@@ -413,6 +464,8 @@ describe('Personal tasks', () => {
     expect(page.textContent).toContain('High priority');
     expect(page.querySelector('[aria-labelledby="open-tasks"]')?.textContent).toContain('Overdue');
 
+    Array.from(page.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Close')!.click();
+    await fixture.whenStable();
     page.querySelector<HTMLButtonElement>('[aria-label="Complete Renew passport"]')!.click();
     await fixture.whenStable();
     expect(page.querySelector('[aria-labelledby="completed-tasks"]')?.textContent).toContain(entry.title);

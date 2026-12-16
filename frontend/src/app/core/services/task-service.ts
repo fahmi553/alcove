@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Task, TaskStep, TaskUpdateResponse } from '../../model/task.model';
+import type { Task, TaskHistoryPage, TaskStep, TaskUpdateResponse } from '../../model/task.model';
 
 @Injectable({ providedIn: 'root' })
 export class TaskService {
@@ -10,6 +10,13 @@ export class TaskService {
 
   list() {
     return this.http.get<{ data: Task[] }>(this.url, this.options);
+  }
+
+  completedHistory(page: number) {
+    return this.http.get<TaskHistoryPage>(`${this.url}/completed-history`, {
+      ...this.options,
+      params: { page },
+    });
   }
 
   create(title: string, sourceNoteId?: number, details?: Pick<Task, 'due_date' | 'repeat_mode' | 'repeat_rule' | 'priority'>) {

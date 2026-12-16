@@ -27,6 +27,7 @@ Route::get('/v1/workspaces/personal', [WorkspaceController::class, 'personal'])
     ->middleware('auth:sanctum');
 Route::prefix('/v1/workspaces/personal/tasks')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [TaskController::class, 'index']);
+    Route::get('/completed-history', [TaskController::class, 'completedHistory']);
     Route::post('/', [TaskController::class, 'store']);
     Route::patch('/{task}', [TaskController::class, 'update'])->whereNumber('task');
     Route::delete('/{task}', [TaskController::class, 'destroy'])->whereNumber('task');

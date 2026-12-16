@@ -1,5 +1,5 @@
 import { DatePipe, formatDate, NgTemplateOutlet, TitleCasePipe } from '@angular/common';
-import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -13,7 +13,7 @@ import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
-import { taskPriorities, type Task, type TaskPriority, type TaskRepeat, type TaskRepeatRule, type TaskStatus, type TaskStep } from '../../model/task.model';
+import { taskPriorities, type Task, type TaskHistoryPage, type TaskPriority, type TaskRepeat, type TaskRepeatRule, type TaskStatus, type TaskStep } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 import { Dropdown } from '../../shared/dropdown/dropdown';
 
@@ -35,7 +35,16 @@ export class Tasks {
   private readonly notes = inject(NoteService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly confirmation = inject(Confirmation);
+  private readonly injector = inject(Injector);
+  private readonly taskTitleInput = viewChild<ElementRef<HTMLInputElement>>('taskTitleInput');
+  private readonly editTaskButton = viewChild<ElementRef<HTMLButtonElement>>('editTaskButton');
   private readonly tasks = signal<Task[]>([]);
+  protected readonly viewingHistory = signal(false);
+  protected readonly history = signal<TaskHistoryPage | null>(null);
+  protected readonly historyLoading = signal(false);
+  protected readonly historyError = signal('');
+  private historyRequest?: Subscription;
+  private readonly taskRows = computed(() => [...this.tasks(), ...(this.history()?.data ?? [])]);
   private sourceNotesRequest?: Subscription;
   private sourceNoteQuery = '';
   protected readonly signedIn = inject(Session).signedIn;
@@ -56,9 +65,10 @@ export class Tasks {
     });
   });
   protected readonly openTasks = computed(() => this.sortedTasks().filter(task => !task.completed));
-  protected readonly completedTasks = computed(() => this.tasks().filter(task => task.completed));
+  protected readonly completedTasks = computed(() => this.tasks().filter(task => task.completed)
+    .sort((first, second) => (second.completed_at ?? '').localeCompare(first.completed_at ?? '') || second.id - first.id));
   protected readonly completedSteps = computed(() => new Map(
-    this.tasks().map(task => [task.id, task.steps.filter(step => step.completed).length]),
+    this.taskRows().map(task => [task.id, task.steps.filter(step => step.completed).length]),
   ));
   protected readonly editTitle = new FormControl('', { nonNullable: true });
   protected readonly editDueDate = new FormControl('', { nonNullable: true });
@@ -93,11 +103,13 @@ export class Tasks {
   protected readonly noteChoices = signal<NotePage | null>(null);
   protected readonly loadingNoteChoices = signal(false);
   protected readonly noteChoicesError = signal('');
-  protected readonly editingId = signal<number | null>(null);
+  protected readonly selectedTaskId = signal<number | null>(null);
   protected readonly creating = signal(false);
-  protected readonly detailsOpen = computed(() => this.creating() || this.editingId() !== null);
-  protected readonly editingTask = computed(() => this.tasks().find(task => task.id === this.editingId()));
-  protected readonly listActions = computed(() => new Map(this.tasks().map(task => {
+  protected readonly editing = signal(false);
+  protected readonly configuring = computed(() => this.creating() || this.editing());
+  protected readonly detailsOpen = computed(() => this.creating() || this.selectedTaskId() !== null);
+  protected readonly selectedTask = computed(() => this.taskRows().find(task => task.id === this.selectedTaskId()));
+  protected readonly listActions = computed(() => new Map(this.taskRows().map(task => {
     const status = this.taskStatus(task);
     const moves = statusActions.filter(target => target.status !== status).map((target): MenuItem => ({
       label: target.label,
@@ -144,12 +156,13 @@ export class Tasks {
         untracked(() => this.load());
       } else {
         this.tasks.set([]);
+        this.closeHistory();
         this.loaded.set(false);
         this.view.set('All');
         this.sortControl.reset();
         this.error.set('');
         this.feedback.set('');
-        this.cancelEdit();
+        this.closeDetails();
       }
     });
   }
@@ -159,6 +172,41 @@ export class Tasks {
       this.tasks.set(data);
       this.loaded.set(true);
     }, 'Could not load tasks. Try again.');
+  }
+
+  protected openHistory(): void {
+    this.viewingHistory.set(true);
+    this.loadHistory(1);
+  }
+
+  protected closeHistory(): void {
+    this.viewingHistory.set(false);
+    this.historyRequest?.unsubscribe();
+    this.history.set(null);
+    this.historyError.set('');
+  }
+
+  // Fetch older tasks separately from the daily views.
+  protected loadHistory(page: number): void {
+    this.historyRequest?.unsubscribe();
+    this.historyLoading.set(true);
+    this.historyError.set('');
+    this.historyRequest = this.service.completedHistory(page).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.historyLoading.set(false)),
+    ).subscribe({
+      next: history => {
+        this.history.set(history);
+        const ids = new Set(history.data.map(task => task.id));
+        this.tasks.update(tasks => tasks.filter(task => !ids.has(task.id)));
+      },
+      error: () => this.historyError.set('Could not load completed history. Try again.'),
+    });
+  }
+
+  protected openTask(task: Task): void {
+    this.error.set('');
+    this.selectedTaskId.set(task.id);
   }
 
   protected startEdit(task: Task): void {
@@ -173,7 +221,8 @@ export class Tasks {
     });
     this.noteSearch.reset();
     this.noteChoices.set(null);
-    this.editingId.set(task.id);
+    this.editing.set(true);
+    afterNextRender(() => this.taskTitleInput()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected startCreate(): void {
@@ -184,8 +233,24 @@ export class Tasks {
   }
 
   protected cancelEdit(): void {
+    if (this.creating()) {
+      this.closeDetails();
+      return;
+    }
+    this.error.set('');
+    this.editing.set(false);
+    this.resetConfiguration();
+    afterNextRender(() => this.editTaskButton()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected closeDetails(): void {
     this.creating.set(false);
-    this.editingId.set(null);
+    this.editing.set(false);
+    this.selectedTaskId.set(null);
+    this.resetConfiguration();
+  }
+
+  private resetConfiguration(): void {
     this.editTitle.reset();
     this.editDueDate.reset();
     this.editPriority.reset();
@@ -219,10 +284,12 @@ export class Tasks {
   }
 
   protected saveDetails(): void {
+    if (!this.configuring()) return;
+
     const title = this.editTitle.value.trim();
     if (!title) return;
 
-    const task = this.editingTask();
+    const task = this.selectedTask();
     const sourceNoteId = this.selectedSource()?.id ?? null;
     const repeatRule = this.draftRepeatRule();
     if (repeatRule === undefined) return;
@@ -245,7 +312,7 @@ export class Tasks {
         ...(rule ? { repeat_rule: rule } : {}),
       }), ({ data }) => {
         this.tasks.update(tasks => [...tasks, data]);
-        this.cancelEdit();
+        this.closeDetails();
       }, 'Could not add the task. Try again.');
       return;
     }
@@ -364,9 +431,11 @@ export class Tasks {
       ...(completed && (task.repeat_mode || task.repeat_rule) ? { completed_on: this.today() } : {}),
     };
     this.run(this.service.update(task.id, changes), ({ data, repeat }) => {
+      const wasInHistory = this.removeHistoryRow(task.id);
       this.tasks.update(tasks => {
         const updated = tasks.filter(item => item.id !== repeat?.removed_id)
           .map(item => item.id === data.id ? data : item);
+        if (wasInHistory) updated.push(data);
         return repeat?.next ? [...updated, repeat.next] : updated;
       });
       if (repeat?.kept_next) this.feedback.set('The next occurrence was kept because it was already edited or completed.');
@@ -387,7 +456,8 @@ export class Tasks {
 
     this.run(this.service.delete(task.id), () => {
       this.tasks.update(tasks => tasks.filter(item => item.id !== task.id));
-      if (this.editingId() === task.id) this.cancelEdit();
+      this.removeHistoryRow(task.id);
+      if (this.selectedTaskId() === task.id) this.closeDetails();
     }, 'Could not delete the task. Try again.');
   }
 
@@ -409,6 +479,17 @@ export class Tasks {
 
   private replace(task: Task): void {
     this.tasks.update(tasks => tasks.map(item => item.id === task.id ? task : item));
+    this.history.update(page => page && { ...page, data: page.data.map(item => item.id === task.id ? task : item) });
+  }
+
+  private removeHistoryRow(id: number): boolean {
+    const history = this.history();
+    if (!history?.data.some(task => task.id === id)) return false;
+
+    const lastPage = Math.max(1, Math.ceil((history.meta.total - 1) / history.meta.per_page));
+    this.history.set({ ...history, data: history.data.filter(task => task.id !== id) });
+    this.loadHistory(Math.min(history.meta.current_page, lastPage));
+    return true;
   }
 
   // Serialize changes and update the list only after the API confirms them.

@@ -19,7 +19,18 @@ class TaskController
     // List tasks in a stable order within the owner's personal workspace.
     public function index(Request $request): AnonymousResourceCollection
     {
-        $tasks = Workspace::personalFor($request->user())->tasks()->with('sourceNote:id,title', 'steps')->orderBy('id')->get();
+        $tasks = Workspace::personalFor($request->user())->tasks()->visibleInTaskList()
+            ->with('sourceNote:id,title', 'steps')->orderBy('id')->get();
+
+        return TaskResource::collection($tasks);
+    }
+
+    public function completedHistory(Request $request): AnonymousResourceCollection
+    {
+        $tasks = Workspace::personalFor($request->user())->tasks()->inCompletedHistory()
+            ->with('sourceNote:id,title', 'steps')
+            ->orderByRaw('completed_at IS NULL')
+            ->orderByDesc('completed_at')->orderByDesc('id')->paginate(20);
 
         return TaskResource::collection($tasks);
     }
@@ -54,6 +65,9 @@ class TaskController
             }
             $this->checkRepeatDate($record);
             $changedCompletion = $record->isDirty('completed');
+            if ($changedCompletion) {
+                $record->completed_at = $record->completed ? now() : null;
+            }
             if ($record->repeat_from_task_id !== null && $record->isDirty()) {
                 $record->repeat_touched = true;
             }
