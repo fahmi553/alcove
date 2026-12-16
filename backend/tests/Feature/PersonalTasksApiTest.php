@@ -13,6 +13,31 @@ class PersonalTasksApiTest extends TestCase
 
     private const TASKS = '/api/v1/workspaces/personal/tasks';
 
+    public function test_steps_stay_with_their_parent_and_do_not_complete_it(): void
+    {
+        $owner = User::factory()->create();
+        $workspace = Workspace::createPersonalFor($owner);
+        $other = User::factory()->create();
+        Workspace::createPersonalFor($other);
+        $task = $workspace->tasks()->create(['title' => 'Renew passport']);
+        $unrelated = $workspace->tasks()->create(['title' => 'Book flight']);
+        $steps = self::TASKS.'/'.$task->id.'/steps';
+        $this->actingAs($owner, 'web');
+
+        $step = $this->postJson($steps, ['title' => 'Take a photo'])
+            ->assertCreated()->assertJsonPath('data.completed', false)->json('data.id');
+        $this->patchJson($steps.'/'.$step, ['completed' => true])->assertJsonPath('data.completed', true);
+        $this->getJson(self::TASKS)
+            ->assertJsonPath('data.0.completed', false)
+            ->assertJsonPath('data.0.steps.0.completed', true);
+        $this->patchJson(self::TASKS.'/'.$unrelated->id.'/steps/'.$step, ['completed' => false])->assertNotFound();
+        $this->patchJson($steps.'/'.$step, ['completed' => false])->assertJsonPath('data.completed', false);
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($other, 'web')->patchJson($steps.'/'.$step, ['completed' => true])->assertNotFound();
+        $this->postJson($steps, ['title' => 'Foreign step'])->assertNotFound();
+    }
+
     public function test_fixed_weekly_tasks_skip_missed_dates_and_undo_an_untouched_repeat(): void
     {
         $owner = User::factory()->create();
@@ -40,8 +65,12 @@ class PersonalTasksApiTest extends TestCase
         $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
         $this->patchJson($path, ['completed' => false])->assertJsonPath('repeat.removed_id', $next);
         $this->assertDatabaseMissing('tasks', ['id' => $next]);
-        $this->patchJson($path, $finish)->assertJsonPath('repeat.next.due_date', '2026-12-28');
+        $replacement = $this->patchJson($path, $finish)
+            ->assertJsonPath('repeat.next.due_date', '2026-12-28')->json('repeat.next.id');
         $this->getJson(self::TASKS)->assertJsonCount(2, 'data');
+        $this->postJson(self::TASKS.'/'.$replacement.'/steps', ['title' => 'Check recycling'])->assertCreated();
+        $this->patchJson($path, ['completed' => false])->assertJsonPath('repeat.kept_next', true);
+        $this->assertDatabaseHas('tasks', ['id' => $replacement]);
     }
 
     public function test_completion_based_repeat_preserves_an_edited_successor_when_reopened(): void

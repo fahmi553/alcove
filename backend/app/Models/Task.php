@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['title', 'completed', 'due_date', 'source_note_id', 'priority', 'repeat_mode'])]
 class Task extends Model
@@ -26,6 +27,12 @@ class Task extends Model
     public function sourceNote(): BelongsTo
     {
         return $this->belongsTo(Note::class, 'source_note_id');
+    }
+
+    // Keep steps in the order they were added.
+    public function steps(): HasMany
+    {
+        return $this->hasMany(TaskStep::class)->orderBy('id');
     }
 
     protected function casts(): array

@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\TaskController;
+use App\Http\Controllers\Api\V1\TaskStepController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -29,6 +30,8 @@ Route::prefix('/v1/workspaces/personal/tasks')->middleware('auth:sanctum')->grou
     Route::post('/', [TaskController::class, 'store']);
     Route::patch('/{task}', [TaskController::class, 'update'])->whereNumber('task');
     Route::delete('/{task}', [TaskController::class, 'destroy'])->whereNumber('task');
+    Route::post('/{task}/steps', [TaskStepController::class, 'store'])->whereNumber('task');
+    Route::patch('/{task}/steps/{step}', [TaskStepController::class, 'update'])->whereNumber(['task', 'step']);
 });
 Route::prefix('/v1/workspaces/personal/notes')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [NoteController::class, 'index']);

@@ -190,6 +190,34 @@
             <i class="pi pi-trash" aria-hidden="true"></i>
           </button>
         }
+        <details class="basis-full border-t border-[var(--alcove-border)] pt-2 sm:ms-12">
+          <summary class="cursor-pointer py-2 text-sm font-medium">
+            Steps
+            @if (task.steps.length) {
+              <span class="ms-1 text-[var(--alcove-muted)]">· {{ completedSteps().get(task.id) }} of {{ task.steps.length }} done</span>
+            }
+          </summary>
+          @if (task.steps.length) {
+            <ul class="space-y-1">
+              @for (step of task.steps; track step.id) {
+                <li class="flex items-center gap-2">
+                  <button pButton type="button" [text]="true" class="min-h-11 min-w-11" [disabled]="busy()"
+                    [attr.aria-label]="(step.completed ? 'Reopen step ' : 'Complete step ') + step.title"
+                    (click)="toggleStep(task, step)">
+                    <i [class]="step.completed ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true"></i>
+                  </button>
+                  <span class="min-w-0 wrap-anywhere text-sm">{{ step.title }}</span>
+                </li>
+              }
+            </ul>
+          }
+          <form class="flex flex-wrap gap-2 pb-2 pt-1" (submit)="$event.preventDefault(); addStep(task, stepTitle)">
+            <label class="sr-only" [attr.for]="'step-title-' + task.id">New step title</label>
+            <input #stepTitle pInputText [id]="'step-title-' + task.id" class="min-w-0 flex-1" [readOnly]="busy()"
+              placeholder="New step" required />
+            <button pButton type="submit" [outlined]="true" [disabled]="busy()">Add step</button>
+          </form>
+        </details>
       </li>
     } @empty {
       <li class="px-4 py-3 text-sm text-[var(--alcove-muted)]">{{ empty }}</li>

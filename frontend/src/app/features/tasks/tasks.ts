@@ -10,7 +10,7 @@ import { Session } from '../../core/auth/session';
 import { NoteService } from '../../core/services/note-service';
 import { TaskService } from '../../core/services/task-service';
 import type { NotePage, NoteSummary } from '../../model/note.model';
-import { taskPriorities, type Task, type TaskPriority, type TaskRepeat } from '../../model/task.model';
+import { taskPriorities, type Task, type TaskPriority, type TaskRepeat, type TaskStep } from '../../model/task.model';
 import { Confirmation } from '../../shared/confirmation-dialog/confirmation';
 
 @Component({
@@ -29,6 +29,9 @@ export class Tasks {
   protected readonly signedIn = inject(Session).signedIn;
   protected readonly openTasks = computed(() => this.tasks().filter(task => !task.completed));
   protected readonly completedTasks = computed(() => this.tasks().filter(task => task.completed));
+  protected readonly completedSteps = computed(() => new Map(
+    this.tasks().map(task => [task.id, task.steps.filter(step => step.completed).length]),
+  ));
   protected readonly newTitle = new FormControl('', { nonNullable: true });
   protected readonly editTitle = new FormControl('', { nonNullable: true });
   protected readonly editDueDate = new FormControl('', { nonNullable: true });
@@ -194,7 +197,9 @@ export class Tasks {
 
     const confirmed = await this.confirmation.ask({
       title: 'Delete task?',
-      message: `“${task.title}” will be permanently deleted.`,
+      message: task.steps.length
+        ? `“${task.title}” and all its steps will be permanently deleted.`
+        : `“${task.title}” will be permanently deleted.`,
       confirmLabel: 'Delete task',
     });
     if (!confirmed || this.destroyRef.destroyed) return;
@@ -203,6 +208,22 @@ export class Tasks {
       this.tasks.update(tasks => tasks.filter(item => item.id !== task.id));
       if (this.editingId() === task.id) this.cancelEdit();
     }, 'Could not delete the task. Try again.');
+  }
+
+  protected addStep(task: Task, input: HTMLInputElement): void {
+    const title = input.value.trim();
+    if (!title) return;
+
+    this.run(this.service.addStep(task.id, title), ({ data }) => {
+      this.replace({ ...task, steps: [...task.steps, data] });
+      input.value = '';
+    }, 'Could not add the step. Try again.');
+  }
+
+  protected toggleStep(task: Task, step: TaskStep): void {
+    this.run(this.service.updateStep(task.id, step.id, !step.completed), ({ data }) => {
+      this.replace({ ...task, steps: task.steps.map(item => item.id === step.id ? data : item) });
+    }, 'Could not change the step status. Try again.');
   }
 
   private replace(task: Task): void {

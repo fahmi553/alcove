@@ -2,6 +2,12 @@ export const taskPriorities = ['high', 'medium', 'low'] as const;
 export type TaskPriority = (typeof taskPriorities)[number];
 export type TaskRepeat = 'weekly_fixed' | 'weekly_after_completion';
 
+export interface TaskStep {
+  id: number;
+  title: string;
+  completed: boolean;
+}
+
 export interface Task {
   id: number;
   title: string;
@@ -11,6 +17,7 @@ export interface Task {
   due_date: string | null;
   source_note_id: number | null;
   source_note_title?: string | null;
+  steps: TaskStep[];
 }
 
 export interface TaskUpdateResponse {

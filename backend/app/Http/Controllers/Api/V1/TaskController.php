@@ -19,7 +19,7 @@ class TaskController
     // List tasks in a stable order within the owner's personal workspace.
     public function index(Request $request): AnonymousResourceCollection
     {
-        $tasks = Workspace::personalFor($request->user())->tasks()->with('sourceNote:id,title')->orderBy('id')->get();
+        $tasks = Workspace::personalFor($request->user())->tasks()->with('sourceNote:id,title', 'steps')->orderBy('id')->get();
 
         return TaskResource::collection($tasks);
     }
@@ -33,7 +33,7 @@ class TaskController
             return $workspace->tasks()->create($attributes);
         });
 
-        return new TaskResource($task->load('sourceNote:id,title'));
+        return new TaskResource($task->load('sourceNote:id,title', 'steps'));
     }
 
     // Update the task and its next occurrence in the same transaction.
@@ -61,10 +61,10 @@ class TaskController
         });
 
         if (isset($repeat['next'])) {
-            $repeat['next'] = new TaskResource($repeat['next']->load('sourceNote:id,title'));
+            $repeat['next'] = new TaskResource($repeat['next']->load('sourceNote:id,title', 'steps'));
         }
 
-        return (new TaskResource($record->load('sourceNote:id,title')))->additional(['repeat' => (object) $repeat]);
+        return (new TaskResource($record->load('sourceNote:id,title', 'steps')))->additional(['repeat' => (object) $repeat]);
     }
 
     public function destroy(Request $request, string $task): Response

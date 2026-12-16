@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import type { Task, TaskUpdateResponse } from '../../model/task.model';
+import type { Task, TaskStep, TaskUpdateResponse } from '../../model/task.model';
 
 @Injectable({ providedIn: 'root' })
 export class TaskService {
@@ -27,5 +27,13 @@ export class TaskService {
 
   delete(id: number) {
     return this.http.delete<void>(`${this.url}/${id}`, this.options);
+  }
+
+  addStep(taskId: number, title: string) {
+    return this.http.post<{ data: TaskStep }>(`${this.url}/${taskId}/steps`, { title }, this.options);
+  }
+
+  updateStep(taskId: number, stepId: number, completed: boolean) {
+    return this.http.patch<{ data: TaskStep }>(`${this.url}/${taskId}/steps/${stepId}`, { completed }, this.options);
   }
 }
