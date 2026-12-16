@@ -1,12 +1,26 @@
 @if (personal.signedIn()) {
-  <section class="w-full px-4 py-8 sm:px-8" aria-labelledby="workspace-title">
-    <a routerLink="/" class="text-sm text-[var(--alcove-accent)] underline">Back to dashboard</a>
-    <div class="mt-4 rounded-2xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-6 sm:p-8">
-      <h2 id="workspace-title" class="text-2xl font-semibold tracking-tight sm:text-3xl">
-        {{ personal.workspace()?.name ?? 'Personal Workspace' }}
-      </h2>
+  <section class="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-8" aria-labelledby="workspace-title">
+    <a routerLink="/" class="inline-flex items-center gap-2 py-2 text-sm text-[var(--alcove-accent)] underline">
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      Back to dashboard
+    </a>
+    <h2 id="workspace-title" class="mt-3 mb-8 wrap-anywhere text-2xl font-semibold tracking-tight sm:text-3xl">
+      {{ personal.workspace()?.name ?? 'Personal Workspace' }}
+    </h2>
+    <div class="rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-5">
       @if (personal.status() === 'ready') {
-        <a routerLink="/workspaces/personal/notes" class="mt-4 inline-flex py-2 font-semibold text-[var(--alcove-accent)] underline">Notes</a>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex min-w-0 items-center gap-3">
+            <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-[var(--alcove-canvas)] text-[var(--alcove-accent)]">
+              <i class="pi pi-file" aria-hidden="true"></i>
+            </span>
+            <div class="min-w-0">
+              <h3 class="font-semibold">Notes</h3>
+              <p class="text-sm text-[var(--alcove-muted)]">Write, find, and organize your notes.</p>
+            </div>
+          </div>
+          <a pButton routerLink="/workspaces/personal/notes">Open Notes</a>
+        </div>
       } @else if (personal.status() === 'loading') {
         <p class="mt-2 text-[var(--alcove-muted)]" role="status">Loading your workspace…</p>
       } @else if (personal.status() === 'missing') {
