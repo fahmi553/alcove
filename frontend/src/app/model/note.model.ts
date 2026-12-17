@@ -12,6 +12,8 @@ export interface NoteSummary {
   title: string;
   updated_at: string;
   pinned: boolean;
+  can_edit?: boolean;
+  can_trash?: boolean;
   tags?: NoteTag[];
 }
 

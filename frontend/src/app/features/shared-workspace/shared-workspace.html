@@ -9,6 +9,10 @@
         {{ page.workspace.name }}
       </h2>
       <p class="mt-2 text-sm text-[var(--alcove-muted)]">Your role: {{ page.workspace.role | titlecase }}</p>
+      <a pButton [routerLink]="['/workspaces/shared', page.workspace.id, 'notes']" class="mt-4">
+        <i class="pi pi-file" aria-hidden="true"></i>
+        Open Notes
+      </a>
       <section class="mt-6 rounded-xl border border-[var(--alcove-border)] bg-[var(--alcove-surface)] p-4 sm:p-5"
         aria-labelledby="workspace-members-title">
         <h3 id="workspace-members-title" class="mb-3 font-semibold">Members</h3>

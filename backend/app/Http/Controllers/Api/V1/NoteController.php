@@ -10,37 +10,54 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class NoteController
 {
-    // List personal notes that are still within the recovery window.
+    // List workspace notes that are still within the recovery window.
     public function trash(Request $request): AnonymousResourceCollection
     {
-        $notes = Workspace::personalFor($request->user())->notes()->onlyTrashed()
+        $workspace = $this->workspace($request);
+        $notes = $workspace->notes()->onlyTrashed()
+            ->when($workspace->owner_id !== $request->user()->id, fn ($query) => $query
+                ->where('author_id', $request->user()->id)->where('moderated_in_trash', false))
             ->where('deleted_at', '>', now()->subDays(Note::TRASH_RETENTION_DAYS))
             ->orderByDesc('deleted_at')
             ->orderByDesc('id')
-            ->paginate(20, ['id', 'title', 'pinned', 'updated_at', 'deleted_at']);
+            ->paginate(20, ['id', 'author_id', 'title', 'pinned', 'updated_at', 'deleted_at']);
 
         return NoteResource::collection($notes);
     }
 
     // Move a note to Trash without changing its last edit time.
-    public function destroy(Request $request, string $note): Response
+    public function destroy(Request $request): Response
     {
-        $record = Workspace::personalFor($request->user())->notes()->findOrFail($note);
-        Note::withoutTimestamps(fn () => $record->delete());
+        $workspace = $this->workspace($request);
+        $record = $workspace->notes()->findOrFail($request->route('note'));
+        Gate::authorize('delete', [$record, $workspace]);
+        if ($workspace->type === 'shared') {
+            // Store the moderation flag and Trash state together.
+            $workspace->notes()->whereKey($record->id)->toBase()->update([
+                'deleted_at' => now(),
+                'moderated_in_trash' => $record->author_id !== $request->user()->id,
+            ]);
+        } else {
+            Note::withoutTimestamps(fn () => $record->delete());
+        }
 
         return response()->noContent();
     }
 
     // Restore only a recoverable note from the signed-in user's workspace.
-    public function restore(Request $request, string $note): Response
+    public function restore(Request $request): Response
     {
-        $restored = Workspace::personalFor($request->user())->notes()->onlyTrashed()
-            ->whereKey($note)
+        $workspace = $this->workspace($request);
+        $restored = $workspace->notes()->onlyTrashed()
+            ->when($workspace->owner_id !== $request->user()->id, fn ($query) => $query
+                ->where('author_id', $request->user()->id)->where('moderated_in_trash', false))
+            ->whereKey($request->route('note'))
             ->where('deleted_at', '>', now()->subDays(Note::TRASH_RETENTION_DAYS))
-            ->toBase()->update(['deleted_at' => null]);
+            ->toBase()->update(['deleted_at' => null, 'moderated_in_trash' => false]);
 
         abort_if($restored === 0, 404);
 
@@ -52,10 +69,10 @@ class NoteController
     {
         $filters = $request->validate(['q' => ['nullable', 'string'], 'tag' => ['sometimes', 'integer', 'min:1']]);
         $search = $filters['q'] ?? '';
-        $workspace = Workspace::personalFor($request->user());
+        $workspace = $this->workspace($request);
         $notes = $workspace->notes()
             ->with('tags:id,name')
-            ->select(['id', 'title', 'pinned', 'updated_at'])
+            ->select(['id', 'author_id', 'title', 'pinned', 'updated_at'])
             ->selectRaw('substr(body, 1, 160) as excerpt');
 
         if ($search !== '') {
@@ -88,19 +105,23 @@ class NoteController
     }
 
     // Delete the workspace tag and let the foreign key remove its note links.
-    public function destroyTag(Request $request, string $tag): Response
+    public function destroyTag(Request $request): Response
     {
-        Workspace::personalFor($request->user())->tags()->findOrFail($tag)->delete();
+        $this->workspace($request)->tags()->findOrFail($request->route('tag'))->delete();
 
         return response()->noContent();
     }
 
-    // Create a note in the signed-in user's personal workspace.
+    // Create a note in the current workspace.
     public function store(NoteRequest $request): NoteResource
     {
-        $workspace = Workspace::personalFor($request->user());
+        $workspace = $this->workspace($request);
         $note = DB::transaction(function () use ($workspace, $request): Note {
-            $note = $workspace->notes()->create($request->noteAttributes());
+            $note = $workspace->notes()->make($request->noteAttributes());
+            if ($workspace->type === 'shared') {
+                $note->author_id = $request->user()->id;
+            }
+            $note->save();
             $note->syncTagNames($workspace, $request->validated('tags', []));
 
             return $note->load('tags');
@@ -109,18 +130,19 @@ class NoteController
         return new NoteResource($note);
     }
 
-    // Open a note scoped to the signed-in user's personal workspace.
-    public function show(Request $request, string $note): NoteResource
+    // Open a note scoped to the current workspace.
+    public function show(Request $request): NoteResource
     {
-        return new NoteResource(Workspace::personalFor($request->user())->notes()->with('tags')->findOrFail($note));
+        return new NoteResource($this->workspace($request)->notes()->with('tags')->findOrFail($request->route('note')));
     }
 
     // Save edits without allowing a note to move between workspaces.
-    public function update(NoteRequest $request, string $note): NoteResource
+    public function update(NoteRequest $request): NoteResource
     {
-        $workspace = Workspace::personalFor($request->user());
-        $record = DB::transaction(function () use ($workspace, $request, $note): Note {
-            $record = $workspace->notes()->lockForUpdate()->findOrFail($note);
+        $workspace = $this->workspace($request);
+        $record = DB::transaction(function () use ($workspace, $request): Note {
+            $record = $workspace->notes()->lockForUpdate()->findOrFail($request->route('note'));
+            Gate::authorize('update', [$record, $workspace]);
             $attributes = $request->noteAttributes();
             $tags = $request->validated('tags');
 
@@ -137,5 +159,19 @@ class NoteController
         });
 
         return new NoteResource($record);
+    }
+
+    // Resolve workspace access before looking up any note or tag.
+    private function workspace(Request $request): Workspace
+    {
+        $id = $request->route('notesWorkspace');
+        $workspace = $id === null
+            ? Workspace::personalFor($request->user())
+            : Workspace::accessibleShared($request->user())->findOrFail($id);
+
+        // Resources receive the original request, even when an action uses a FormRequest.
+        request()->attributes->set(Workspace::class, $workspace);
+
+        return $workspace;
     }
 }

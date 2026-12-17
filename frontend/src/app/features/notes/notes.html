@@ -2,7 +2,7 @@
   <section class="flex w-full flex-1 flex-col" aria-labelledby="notes-title">
     <!-- Workspace Context -->
     <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--alcove-border)] bg-[var(--alcove-surface)] px-4 py-3 sm:px-6">
-      <a routerLink="/workspaces/personal" class="text-sm text-[var(--alcove-accent)] underline">Personal Workspace</a>
+      <a [routerLink]="workspaceLink()" class="text-sm text-[var(--alcove-accent)] underline">{{ workspaceId() === null ? 'Personal Workspace' : 'Shared workspace' }}</a>
       <span class="text-[var(--alcove-muted)]" aria-hidden="true">/</span>
       <h2 id="notes-title" class="text-sm font-semibold">Notes</h2>
     </header>
@@ -54,32 +54,34 @@
                 </select>
               </div>
             }
-            <details class="border-b border-[var(--alcove-border)]">
-              <summary class="cursor-pointer px-3 py-2 text-sm font-medium">Manage tags</summary>
-              <div class="grid gap-2 border-t border-[var(--alcove-border)] p-3">
-                <p class="text-sm text-[var(--alcove-muted)]">Deleting a saved tag removes it from all notes in this workspace.</p>
-                @if (tagError()) {
-                  <p class="text-sm text-[var(--alcove-error)]" role="alert">{{ tagError() }}</p>
-                }
-                <ul class="max-h-56 divide-y divide-[var(--alcove-border)] overflow-y-auto">
-                  @for (tag of tags; track tag.id) {
-                    <li class="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <div class="min-w-0">
-                        <p class="wrap-anywhere text-sm font-medium">{{ tag.name }}</p>
-                        <p class="text-xs text-[var(--alcove-muted)]">
-                          {{ tag.notes_count === 0 ? 'Unused' : tag.notes_count === 1 ? '1 note' : tag.notes_count + ' notes' }}
-                        </p>
-                      </div>
-                      <button pButton type="button" severity="danger" [text]="true"
-                        [disabled]="saving() || pinning() || opening() || changingNotes()"
-                        [attr.aria-label]="'Delete tag ' + tag.name" (click)="confirmTagDeletion(tag)">Delete</button>
-                    </li>
-                  } @empty {
-                    <li class="py-2 text-sm text-[var(--alcove-muted)]">No saved tags.</li>
+            @if (workspaceId() === null) {
+              <details class="border-b border-[var(--alcove-border)]">
+                <summary class="cursor-pointer px-3 py-2 text-sm font-medium">Manage tags</summary>
+                <div class="grid gap-2 border-t border-[var(--alcove-border)] p-3">
+                  <p class="text-sm text-[var(--alcove-muted)]">Deleting a saved tag removes it from all notes in this workspace.</p>
+                  @if (tagError()) {
+                    <p class="text-sm text-[var(--alcove-error)]" role="alert">{{ tagError() }}</p>
                   }
-                </ul>
-              </div>
-            </details>
+                  <ul class="max-h-56 divide-y divide-[var(--alcove-border)] overflow-y-auto">
+                    @for (tag of tags; track tag.id) {
+                      <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                        <div class="min-w-0">
+                          <p class="wrap-anywhere text-sm font-medium">{{ tag.name }}</p>
+                          <p class="text-xs text-[var(--alcove-muted)]">
+                            {{ tag.notes_count === 0 ? 'Unused' : tag.notes_count === 1 ? '1 note' : tag.notes_count + ' notes' }}
+                          </p>
+                        </div>
+                        <button pButton type="button" severity="danger" [text]="true"
+                          [disabled]="saving() || pinning() || opening() || changingNotes()"
+                          [attr.aria-label]="'Delete tag ' + tag.name" (click)="confirmTagDeletion(tag)">Delete</button>
+                      </li>
+                    } @empty {
+                      <li class="py-2 text-sm text-[var(--alcove-muted)]">No saved tags.</li>
+                    }
+                  </ul>
+                </div>
+              </details>
+            }
           }
         }
 
@@ -125,13 +127,15 @@
                     }
                     <span class="mt-1 block text-xs text-[var(--alcove-muted)]">{{ note.updated_at | date:'medium' }}</span>
                   </button>
-                  <p-menu #rowMenu [model]="rowActions().get(note.id)" [popup]="true" appendTo="body" />
-                  <button pButton type="button" [text]="true" severity="secondary"
-                    class="absolute end-1 top-1 min-h-11 min-w-11"
-                    [disabled]="opening() || saving() || pinning() || changingNotes()"
-                    [attr.aria-label]="'Actions for ' + note.title" (click)="rowMenu.toggle($event)">
-                    <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
-                  </button>
+                  @if (rowActions().get(note.id)?.length) {
+                    <p-menu #rowMenu [model]="rowActions().get(note.id)" [popup]="true" appendTo="body" />
+                    <button pButton type="button" [text]="true" severity="secondary"
+                      class="absolute end-1 top-1 min-h-11 min-w-11"
+                      [disabled]="opening() || saving() || pinning() || changingNotes()"
+                      [attr.aria-label]="'Actions for ' + note.title" (click)="rowMenu.toggle($event)">
+                      <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+                    </button>
+                  }
                 }
               </li>
             } @empty {
@@ -176,18 +180,22 @@
                   @if (hasUnsavedChanges()) {
                     <span class="mr-auto text-sm text-[var(--alcove-muted)]">Unsaved changes</span>
                   }
-                  @if (noteId() !== null) {
+                  @if (noteId() !== null && workspaceId() === null) {
                     <button pButton type="button" [outlined]="true"
                       [disabled]="!selectedText().trim() || reviewingTask() || creatingTask()" (click)="reviewTask()">
                       Create task
                     </button>
+                  }
+                  @if (noteActions().length) {
                     <p-menu #actions [model]="noteActions()" [popup]="true" appendTo="body" />
                     <button pButton type="button" [outlined]="true" [disabled]="pinning()"
                       aria-label="Note actions" (click)="actions.toggle($event)">
                       <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
                     </button>
                   }
-                  <button pButton type="submit" [disabled]="pinning()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                  @if (canEdit()) {
+                    <button pButton type="submit" [disabled]="pinning()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                  }
                 </div>
                 <div class="w-full px-4 py-4 sm:px-6">
                   @if (reviewingTask()) {
@@ -214,8 +222,8 @@
                     <div class="note-writing-surface grid gap-3">
                       <label for="note-title" class="sr-only">Title</label>
                       <input id="note-title" class="min-w-0 w-full bg-transparent text-2xl font-semibold tracking-tight outline-none sm:text-3xl"
-                        formControlName="title" placeholder="Title" required />
-                      <app-markdown-editor formControlName="body" [readOnly]="saving() || changingNotes()"
+                        formControlName="title" placeholder="Title" [readOnly]="!canEdit()" required />
+                      <app-markdown-editor formControlName="body" [readOnly]="!canEdit() || saving() || changingNotes()"
                         (selectionChanged)="selectedText.set($event)" />
                     </div>
                     <!-- Note Tags -->
@@ -226,34 +234,38 @@
                           @for (tag of form.controls.tags.value; track tag) {
                             <li class="flex max-w-full items-center gap-2 rounded-lg bg-[var(--alcove-canvas)] px-2 text-sm">
                               <span class="min-w-0 wrap-anywhere">{{ tag }}</span>
-                              <button type="button" class="py-2 underline" [attr.aria-label]="'Remove tag ' + tag"
-                                (click)="removeTag(tag)">Remove</button>
+                              @if (canEdit()) {
+                                <button type="button" class="py-2 underline" [attr.aria-label]="'Remove tag ' + tag"
+                                  (click)="removeTag(tag)">Remove</button>
+                              }
                             </li>
                           }
                         </ul>
                       }
-                      <details class="rounded-md border border-[var(--alcove-border)]">
-                        <summary class="cursor-pointer px-3 py-2 text-sm font-medium">Add tags</summary>
-                        <div class="grid gap-2 border-t border-[var(--alcove-border)] p-3">
-                          <div class="flex flex-wrap gap-2">
-                            <label for="note-tag" class="sr-only">Find or create a tag</label>
-                            <input id="note-tag" [formControl]="tagInput" maxlength="255" placeholder="Find or create a tag"
-                              class="writing-area min-w-0 flex-1 rounded-md border border-[var(--alcove-border)] px-3 py-2 text-sm"
-                              (keydown.enter)="$event.preventDefault(); addTag()" />
-                            <button pButton type="button" [disabled]="!tagInput.value.trim()" (click)="addTag()">Add tag</button>
+                      @if (canEdit()) {
+                        <details class="rounded-md border border-[var(--alcove-border)]">
+                          <summary class="cursor-pointer px-3 py-2 text-sm font-medium">Add tags</summary>
+                          <div class="grid gap-2 border-t border-[var(--alcove-border)] p-3">
+                            <div class="flex flex-wrap gap-2">
+                              <label for="note-tag" class="sr-only">Find or create a tag</label>
+                              <input id="note-tag" [formControl]="tagInput" maxlength="255" placeholder="Find or create a tag"
+                                class="writing-area min-w-0 flex-1 rounded-md border border-[var(--alcove-border)] px-3 py-2 text-sm"
+                                (keydown.enter)="$event.preventDefault(); addTag()" />
+                              <button pButton type="button" [disabled]="!tagInput.value.trim()" (click)="addTag()">Add tag</button>
+                            </div>
+                            @if (availableTags().length) {
+                              <ul aria-label="Available tags" class="flex max-h-40 flex-wrap gap-2 overflow-y-auto p-1">
+                                @for (tag of availableTags(); track tag.id) {
+                                  <li>
+                                    <button pButton type="button" [outlined]="true"
+                                      (click)="addTag(tag.name)">{{ tag.name }}</button>
+                                  </li>
+                                }
+                              </ul>
+                            }
                           </div>
-                          @if (availableTags().length) {
-                            <ul aria-label="Available tags" class="flex max-h-40 flex-wrap gap-2 overflow-y-auto p-1">
-                              @for (tag of availableTags(); track tag.id) {
-                                <li>
-                                  <button pButton type="button" [outlined]="true"
-                                    (click)="addTag(tag.name)">{{ tag.name }}</button>
-                                </li>
-                              }
-                            </ul>
-                          }
-                        </div>
-                      </details>
+                        </details>
+                      }
                     </div>
                   </div>
                 </div>

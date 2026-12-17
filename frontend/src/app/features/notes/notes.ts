@@ -29,6 +29,19 @@ export class Notes {
   private readonly service = inject(NoteService);
   private readonly taskService = inject(TaskService);
   private readonly route = inject(ActivatedRoute);
+  private readonly routeParams = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
+  protected readonly workspaceId = computed(() => this.routeParams().get('id'));
+  protected readonly workspaceLink = computed(() => {
+    const id = this.workspaceId();
+    return id === null ? ['/workspaces/personal'] : ['/workspaces/shared', id];
+  });
+
+  // The service defaults to the personal workspace when no ID is supplied.
+  private scope(): [] | [string] {
+    const id = this.workspaceId();
+    return id === null ? [] : [id];
+  }
+
   private readonly destroyRef = inject(DestroyRef);
   private readonly unsavedChanges = inject(UnsavedChanges);
   private readonly confirmation = inject(Confirmation);
@@ -49,12 +62,14 @@ export class Notes {
   protected readonly saving = signal(false);
   protected readonly pinning = signal(false);
   protected readonly pinned = signal(false);
+  protected readonly canEdit = signal(true);
+  private readonly canTrash = signal(true);
   protected readonly noteActions = computed(() => {
     const id = this.noteId();
-    return id === null ? [] : this.actionsFor(id, this.pinned());
+    return id === null ? [] : this.actionsFor(id, this.pinned(), this.canEdit(), this.canTrash());
   });
   protected readonly rowActions = computed(() => new Map(
-    this.page()?.data.map(note => [note.id, this.actionsFor(note.id, note.pinned)]),
+    this.page()?.data.map(note => [note.id, this.actionsFor(note.id, note.pinned, note.can_edit, note.can_trash)]),
   ));
   protected readonly listError = signal('');
   protected readonly tagError = signal('');
@@ -94,14 +109,8 @@ export class Notes {
   constructor() {
     this.destroyRef.onDestroy(this.unsavedChanges.watch(this.hasUnsavedChanges));
     effect(() => {
-      if (this.signedIn()) {
-        untracked(() => {
-          this.loadPage(1);
-          const linkedNote = Number(this.route.snapshot.queryParamMap.get('note'));
-          if (Number.isSafeInteger(linkedNote) && linkedNote > 0) void this.openNote(linkedNote);
-        });
-        return;
-      }
+      const signedIn = this.signedIn();
+      this.workspaceId();
       this.listRequest?.unsubscribe();
       this.editorRequest?.unsubscribe();
       this.page.set(null);
@@ -111,13 +120,20 @@ export class Notes {
       this.tagError.set('');
       this.inTrash.set(false);
       this.resetEditor();
+      if (signedIn) {
+        untracked(() => {
+          this.loadPage(1);
+          const linkedNote = Number(this.route.snapshot.queryParamMap.get('note'));
+          if (Number.isSafeInteger(linkedNote) && linkedNote > 0) void this.openNote(linkedNote);
+        });
+      }
     });
   }
 
   // Copy the selection into a task draft without editing the source note.
   protected reviewTask(): void {
     const title = this.selectedText().replace(/\s+/g, ' ').trim();
-    if (!title || this.noteId() === null) return;
+    if (this.workspaceId() !== null || !title || this.noteId() === null) return;
 
     this.taskTitle.setValue(title);
     this.taskFeedback.set('');
@@ -127,7 +143,7 @@ export class Notes {
   protected createTask(): void {
     const id = this.noteId();
     const title = this.taskTitle.value.trim();
-    if (id === null || !title || this.creatingTask()) return;
+    if (this.workspaceId() !== null || id === null || !title || this.creatingTask()) return;
 
     this.taskFeedback.set('');
     this.creatingTask.set(true);
@@ -152,8 +168,8 @@ export class Notes {
     this.listError.set('');
     this.listing.set(true);
     const request = this.inTrash()
-      ? this.service.listTrash(page)
-      : this.service.list(page, this.search(), this.tagFilter());
+      ? this.service.listTrash(page, ...this.scope())
+      : this.service.list(page, this.search(), this.tagFilter(), ...this.scope());
     this.listRequest = request.pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.listing.set(false)),
@@ -173,18 +189,18 @@ export class Notes {
   }
 
   // Share the same commands between the row and editor menus.
-  private actionsFor(id: number, pinned: boolean): MenuItem[] {
+  private actionsFor(id: number, pinned: boolean, canEdit = true, canTrash = true): MenuItem[] {
     return [
-      {
+      ...(canEdit ? [{
         label: pinned ? 'Unpin' : 'Pin to top',
         icon: 'pi pi-thumbtack',
         command: () => this.togglePin(id, pinned),
-      },
-      {
+      }] : []),
+      ...(canTrash ? [{
         label: 'Move to Trash',
         icon: 'pi pi-trash',
         command: () => this.trashNote(id),
-      },
+      }] : []),
     ];
   }
 
@@ -204,7 +220,7 @@ export class Notes {
     const error = id === this.noteId() ? this.editorError : this.listError;
     error.set('');
     this.changingNotes.set(true);
-    this.editorRequest = this.service.moveToTrash(id).pipe(
+    this.editorRequest = this.service.moveToTrash(id, ...this.scope()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.changingNotes.set(false)),
     ).subscribe({
@@ -221,7 +237,7 @@ export class Notes {
     if (this.changingNotes()) return;
     this.listError.set('');
     this.changingNotes.set(true);
-    this.editorRequest = this.service.restore(id).pipe(
+    this.editorRequest = this.service.restore(id, ...this.scope()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.changingNotes.set(false)),
     ).subscribe({
@@ -316,7 +332,7 @@ export class Notes {
       || !(await this.unsavedChanges.confirmDiscard())) return;
     this.startDraft();
     this.opening.set(true);
-    this.editorRequest = this.service.open(id).pipe(
+    this.editorRequest = this.service.open(id, ...this.scope()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.opening.set(false)),
     ).subscribe({
@@ -353,7 +369,7 @@ export class Notes {
 
   // Save the draft and refresh the newest notes.
   protected save(): void {
-    if (this.saving() || this.pinning() || this.changingNotes() || this.opening() || !this.editorOpen()) return;
+    if (this.saving() || this.pinning() || this.changingNotes() || this.opening() || !this.editorOpen() || !this.canEdit()) return;
 
     const draft = this.form.getRawValue();
     this.editorError.set('');
@@ -363,7 +379,7 @@ export class Notes {
     }
 
     this.saving.set(true);
-    this.editorRequest = this.service.save(this.noteId(), draft).pipe(
+    this.editorRequest = this.service.save(this.noteId(), draft, ...this.scope()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.saving.set(false)),
     ).subscribe({
@@ -382,7 +398,7 @@ export class Notes {
     const error = id === this.noteId() ? this.editorError : this.listError;
     error.set('');
     this.pinning.set(true);
-    this.editorRequest = this.service.setPinned(id, !pinned).pipe(
+    this.editorRequest = this.service.setPinned(id, !pinned, ...this.scope()).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.pinning.set(false)),
     ).subscribe({
@@ -407,6 +423,8 @@ export class Notes {
       tags: 'id' in note ? note.tags.map(tag => tag.name) : note.tags,
     };
     this.noteId.set('id' in note ? note.id : null);
+    this.canEdit.set(!('id' in note) || note.can_edit !== false);
+    this.canTrash.set(!('id' in note) || note.can_trash !== false);
     this.pinned.set('pinned' in note && note.pinned);
     this.savedDraft.set(draft);
     this.form.reset(draft);

@@ -48,13 +48,19 @@ Route::prefix('/v1/workspaces/personal/tasks')->middleware('auth:sanctum')->grou
     Route::post('/{task}/steps', [TaskStepController::class, 'store'])->whereNumber('task');
     Route::patch('/{task}/steps/{step}', [TaskStepController::class, 'update'])->whereNumber(['task', 'step']);
 });
-Route::prefix('/v1/workspaces/personal/notes')->middleware('auth:sanctum')->group(function () {
-    Route::get('/', [NoteController::class, 'index']);
-    Route::post('/', [NoteController::class, 'store']);
-    Route::get('/trash', [NoteController::class, 'trash']);
-    Route::delete('/tags/{tag}', [NoteController::class, 'destroyTag'])->whereNumber('tag');
-    Route::get('/{note}', [NoteController::class, 'show'])->whereNumber('note');
-    Route::patch('/{note}', [NoteController::class, 'update'])->whereNumber('note');
-    Route::delete('/{note}', [NoteController::class, 'destroy'])->whereNumber('note');
-    Route::post('/{note}/restore', [NoteController::class, 'restore'])->whereNumber('note');
-});
+Route::delete('/v1/workspaces/personal/notes/tags/{tag}', [NoteController::class, 'destroyTag'])
+    ->middleware('auth:sanctum')->whereNumber('tag');
+
+// Both workspace types use the same note actions and workspace-scoped lookups.
+foreach (['personal', 'shared/{notesWorkspace}'] as $workspacePath) {
+    Route::prefix("/v1/workspaces/{$workspacePath}/notes")->where(['notesWorkspace' => '[0-9]+'])
+        ->middleware('auth:sanctum')->group(function () {
+        Route::get('/', [NoteController::class, 'index']);
+        Route::post('/', [NoteController::class, 'store']);
+        Route::get('/trash', [NoteController::class, 'trash']);
+        Route::get('/{note}', [NoteController::class, 'show'])->whereNumber('note');
+        Route::patch('/{note}', [NoteController::class, 'update'])->whereNumber('note');
+        Route::delete('/{note}', [NoteController::class, 'destroy'])->whereNumber('note');
+        Route::post('/{note}/restore', [NoteController::class, 'restore'])->whereNumber('note');
+    });
+}

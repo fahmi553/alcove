@@ -16,6 +16,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/personal-workspace/personal-workspace').then((m) => m.PersonalWorkspace),
   },
   {
+    path: 'workspaces/shared/:id/notes',
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () => import('./features/notes/notes').then(m => m.Notes),
+  },
+  {
     path: 'workspaces/shared/:id',
     loadComponent: () => import('./features/shared-workspace/shared-workspace').then(m => m.SharedWorkspace),
   },
