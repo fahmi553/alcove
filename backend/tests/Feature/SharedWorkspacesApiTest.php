@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,6 +13,36 @@ class SharedWorkspacesApiTest extends TestCase
 
     private const SHARED = '/api/v1/workspaces/shared';
     private const INVITATIONS = '/api/v1/workspace-invitations';
+
+    public function test_owners_can_remove_members_and_members_can_leave_without_losing_personal_workspaces(): void
+    {
+        $owner = User::factory()->create();
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $firstPersonal = Workspace::createPersonalFor($first);
+        $secondPersonal = Workspace::createPersonalFor($second);
+        $workspace = Workspace::create(['name' => 'Family', 'type' => 'shared', 'owner_id' => $owner->id]);
+        $workspace->members()->attach([$first->id, $second->id]);
+        $path = self::SHARED.'/'.$workspace->id;
+
+        $this->actingAs($first, 'web')->deleteJson($path.'/members/'.$second->id)->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($owner, 'web')->deleteJson($path.'/membership')->assertNotFound();
+        $this->deleteJson($path.'/members/'.$first->id)->assertNoContent();
+        $this->getJson($path)->assertJsonCount(2, 'data.members');
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($first, 'web')->getJson($path)->assertNotFound();
+        $this->getJson(self::SHARED)->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/workspaces/personal')->assertJsonPath('data.id', $firstPersonal->id);
+
+        $this->app['auth']->forgetGuards();
+        $this->actingAs($second, 'web')->deleteJson($path.'/membership')->assertNoContent();
+        $this->getJson($path)->assertNotFound();
+        $this->getJson(self::SHARED)->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/workspaces/personal')->assertJsonPath('data.id', $secondPersonal->id);
+        $this->assertDatabaseHas('workspaces', ['id' => $workspace->id, 'owner_id' => $owner->id]);
+    }
 
     public function test_acceptance_grants_access_and_declining_leaves_it_private(): void
     {

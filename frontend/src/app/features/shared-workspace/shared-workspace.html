@@ -16,10 +16,23 @@
           @for (member of page.workspace.members; track member.id) {
             <li class="flex flex-wrap items-center justify-between gap-2 py-2">
               <span class="min-w-0 wrap-anywhere text-sm">{{ member.name }}</span>
-              <span class="text-sm text-[var(--alcove-muted)]">{{ member.role | titlecase }}</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm text-[var(--alcove-muted)]">{{ member.role | titlecase }}</span>
+                @if (page.workspace.role === 'owner' && member.role === 'member') {
+                  <button pButton type="button" [text]="true" severity="danger" [disabled]="membershipBusy()"
+                    [attr.aria-label]="'Remove ' + member.name" (click)="removeMember(member)">Remove</button>
+                }
+              </div>
             </li>
           }
         </ul>
+        @if (membershipError()) {
+          <p class="mt-2 text-sm text-[var(--alcove-error)]" role="alert">{{ membershipError() }}</p>
+        }
+        @if (page.workspace.role === 'member') {
+          <button pButton type="button" [outlined]="true" severity="danger" class="mt-4" [disabled]="membershipBusy()"
+            (click)="leaveWorkspace()">Leave workspace</button>
+        }
         @if (page.workspace.role === 'owner') {
           <form class="mt-4 grid gap-2 border-t border-[var(--alcove-border)] pt-4"
             (submit)="$event.preventDefault(); sendInvitation()">

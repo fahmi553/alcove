@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Api\V1\WorkspaceController;
 use App\Http\Controllers\Api\V1\WorkspaceInvitationController;
+use App\Http\Controllers\Api\V1\WorkspaceMemberController;
 use App\Http\Controllers\Api\V1\NoteController;
 use App\Http\Controllers\Api\V1\TaskController;
 use App\Http\Controllers\Api\V1\TaskStepController;
@@ -31,6 +32,8 @@ Route::prefix('/v1/workspaces/shared')->middleware('auth:sanctum')->group(functi
     Route::post('/', [WorkspaceController::class, 'storeShared']);
     Route::get('/{workspace}', [WorkspaceController::class, 'showShared'])->whereNumber('workspace');
     Route::post('/{workspace}/invitations', [WorkspaceInvitationController::class, 'store'])->whereNumber('workspace');
+    Route::delete('/{workspace}/members/{member}', [WorkspaceMemberController::class, 'destroy'])->whereNumber(['workspace', 'member']);
+    Route::delete('/{workspace}/membership', [WorkspaceMemberController::class, 'leave'])->whereNumber('workspace');
 });
 Route::prefix('/v1/workspace-invitations')->middleware('auth:sanctum')->group(function () {
     Route::get('/', [WorkspaceInvitationController::class, 'index']);

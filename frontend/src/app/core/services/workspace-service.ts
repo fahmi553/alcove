@@ -39,4 +39,12 @@ export class WorkspaceService {
   respondToInvitation(id: number, decision: 'accept' | 'decline') {
     return this.http.patch<{ data: Workspace } | null>(`${this.invitationsUrl}/${id}`, { decision }, this.options);
   }
+
+  removeMember(workspaceId: number, memberId: number) {
+    return this.http.delete<void>(`${this.sharedUrl}/${workspaceId}/members/${memberId}`, this.options);
+  }
+
+  leave(workspaceId: number) {
+    return this.http.delete<void>(`${this.sharedUrl}/${workspaceId}/membership`, this.options);
+  }
 }
